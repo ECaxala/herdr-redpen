@@ -1,0 +1,10 @@
+{
+  "place": "none",
+  "title": "Redpen",
+  "version": "0.1.0",
+  "homepage": "https://github.com/ECaxala/herdr-redpen",
+  "overlay": { "kind": "dialog", "width": 960, "height": 680 },
+  "palette": [
+    { "title": "Redpen: comment on the agent's last reply", "command": "mod.open", "args": { "name": "redpen" }, "group": "Agent", "words": "annotate comment review feedback reply markup" }
+  ]
+}

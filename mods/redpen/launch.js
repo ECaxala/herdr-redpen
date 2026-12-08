@@ -2,6 +2,8 @@
 // one Redpen tab per space. From another tab: remember it, ask the Redpen
 // tab for the mode, select the tab (or make it) and give it the keyboard.
 // From the Redpen tab in that mode: back to the tab you came from.
+// The tab holds three panes of the redpen mod (props.part): list, doc and
+// notes, left to right; ensurePanes makes the missing ones.
 // The launcher folders link to this file; the installer copies it.
 import { checking, closeOverlay, focused, notify, panes, props, run, setShared, shared, spaces } from "herdr";
 
@@ -9,6 +11,9 @@ export const TABS = "redpen.tabs"; // { space: tab }
 export const ORIGINS = "redpen.origins"; // { space: tab }
 export const REQUEST = "redpen.request"; // { space, mode, terminal, cwd, at }
 export const MODES = "redpen.modes"; // { space: mode }, what each Redpen tab shows
+export const PANES = "redpen.panes"; // { space: { tab, list, doc, notes, sized } }: the tab's panes
+export const PARTS = ["list", "doc", "notes"];
+const NAMES = { list: (mode) => (mode === "files" ? "Files" : "Replies"), doc: () => "Redpen", notes: () => "Notes" };
 
 const redpenPane = (tab) => panes().find((p) => p.mod === "redpen" && p.tab === tab) ?? null;
 
@@ -21,6 +26,65 @@ export function redpenTab(space) {
 }
 
 const put = (key, space, value) => setShared(key, { ...(shared(key) ?? {}), [space]: value });
+
+/** The pane showing a part of the space's Redpen tab, if it's there. */
+export function paneOf(space, part) {
+  const rec = shared(PANES)?.[space];
+  const id = rec?.[part];
+  return id && panes().some((p) => p.pane === id && p.mod === "redpen") ? id : null;
+}
+
+/**
+ * Gives the space's Redpen tab its three panes, list | doc | notes: the
+ * missing ones are split in (a tab from before the split has only its list;
+ * a closed pane comes back, so the panes can't be closed one by one). Herdr
+ * doesn't tell a mod which pane it is, so the ids are kept in PANES. After a
+ * change the side panes are marked for their width (main.js fitWidth).
+ */
+export async function ensurePanes(space, tab, cx) {
+  const busy = (globalThis.__redpenEnsuring ??= {});
+  if (busy[space] && Date.now() - busy[space] < 5000) return shared(PANES)?.[space] ?? null;
+  busy[space] = Date.now();
+  try {
+    const inTab = () => panes().filter((p) => p.tab === tab && p.mod === "redpen").map((p) => p.pane);
+    const have = inTab();
+    const old = shared(PANES)?.[space];
+    const rec = old?.tab === tab ? { ...old } : { tab };
+    for (const part of PARTS) if (rec[part] && !have.includes(rec[part])) delete rec[part];
+    const unknown = have.filter((id) => !PARTS.some((part) => rec[part] === id));
+    if (!rec.list && unknown.length) rec.list = unknown.shift();
+    const split = async (from, part) => {
+      const before = new Set(inTab());
+      run("pane.split", { pane: from, direction: "right", mod: "redpen", props: { space, part } });
+      for (let i = 0; i < 80; i++) {
+        const made = inTab().find((id) => !before.has(id));
+        if (made) return made;
+        await cx.sleep(25);
+      }
+      throw new Error("Redpen's panes didn't open.");
+    };
+    let made = false;
+    if (!rec.list) {
+      // Splits go right only: split the leftmost pane, then swap the new one before it.
+      const first = rec.doc ?? rec.notes;
+      if (!first) return null;
+      rec.list = await split(first, "list");
+      run("pane.swap", { pane: rec.list, target: first });
+      made = true;
+    }
+    if (!rec.doc) { rec.doc = await split(rec.list, "doc"); made = true; }
+    if (!rec.notes) { rec.notes = await split(rec.doc, "notes"); made = true; }
+    if (made) {
+      rec.sized = { list: false, notes: false };
+      const mode = shared(MODES)?.[space] ?? "messages";
+      for (const part of PARTS) run("pane.rename", { pane: rec[part], name: NAMES[part](mode) });
+    }
+    put(PANES, space, rec);
+    return rec;
+  } finally {
+    delete busy[space];
+  }
+}
 
 export function launch(mode, cx) {
   if (checking()) return;
@@ -57,7 +121,7 @@ async function open(mode, cx) {
   if (tab) run("tab.select", { id: tab });
   else {
     const before = new Set(space.tabs.map((t) => t.id));
-    run("tab.new", { name: "Redpen", space: space.id, mod: "redpen", props: { space: space.id } });
+    run("tab.new", { name: "Redpen", space: space.id, mod: "redpen", props: { space: space.id, part: "list" } });
     for (let i = 0; i < 60 && !tab; i++) {
       tab = spaces().find((s) => s.id === space.id)?.tabs.find((t) => !before.has(t.id) && redpenPane(t.id))?.id ?? null;
       if (!tab) await cx.sleep(50);
@@ -65,6 +129,7 @@ async function open(mode, cx) {
     if (!tab) throw new Error("The Redpen tab didn't open.");
   }
   put(TABS, space.id, tab);
-  const pane = redpenPane(tab);
-  if (pane) run("pane.focus", { pane: pane.pane });
+  const rec = await ensurePanes(space.id, tab, cx);
+  const pane = rec?.[mode === "files" ? "list" : "doc"] ?? redpenPane(tab)?.pane;
+  if (pane) run("pane.focus", { pane });
 }

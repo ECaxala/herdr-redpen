@@ -8,24 +8,27 @@ pen. Everything works with the mouse and, vim style, from the keyboard.
 
 ## What you see
 
-One tab named "Redpen" per space, its only pane the `redpen` mod (background `background`).
+One tab named "Redpen" per space with three panes side by side, each a copy of the `redpen`
+mod (background `background`) with `props.part`: **list** (300 px, named "Replies" or
+"Files"), **doc** (the rest, named "Redpen") and **notes** (300 px, named "Notes"). Herdr
+draws their frames, headers and the focus ring on the focused pane; inside, no borders.
 
-- **Header**, 40 px, background `chrome`, a `border` line beneath. Left to right: a pen icon
+- **Header** (top of the doc pane), 40 px, background `chrome`, a `border` line beneath. Left to right: a pen icon
   in `ansi1` and "Redpen" (13.5 px, semibold); a segmented switch **Replies | Files** on
   `surface` (the shown one `selected`) with the key cap `m`; in files mode the open file's
   icon and path (12 px, `muted`); a spacer; the **recipient** button ("to Claude Code · 1 ⌄"
   with key cap `t`, 26 px, 1 px `input` border, `accent` while the picker is open); **Copy**
   (outlined, copy icon, cap `Y`); **Send N** (filled `solid`/`solid_foreground`, send icon,
   cap `S`; "Send N new" in files mode, "Send anyway" after a refusal). Disabled at opacity 0.45.
-- **Body**, 6 px padding and gaps, four sections. Each section has a 1 px border (`accent`
-  while it has the keys, else `border`), radius 6, and a 26 px title row: `[n]` (11 px,
-  semibold, `accent` or `dim`) and the title (12 px semibold).
-  - Replies mode, left column 300 px: **[1] Agents** (height 40 + 30 per agent, at most
+- **Sections**, one per pane ([1] and [2] stacked in the list pane, a `border` line between).
+  Each has a 28 px title row with a `border` line beneath: `[n]` (11 px, semibold, `accent`
+  while it has the keys, else `dim`) and the title (12 px semibold, `foreground` or `muted`).
+  - Replies mode, list pane: **[1] Agents** (height 40 + 30 per agent, at most
     260): status dot, agent name, tab name. **[2] Replies**: per reply the time (11 px,
     `dim`), "re: <prompt>" (11 px, `dim`, truncated), the reply's first line (12.5 px), and
     the number of draft notes in `ansi1`. A grey line says when the session was guessed or
     the terminal text is shown.
-  - Files mode, left column 300 px: **[1] Files · <repo>**: a virtual list, 24 px rows,
+  - Files mode, list pane: **[1] Files · <repo>**: a virtual list, 24 px rows,
     indented 14 px per level: chevron for folders, a 14 px full-colour file-type icon
     (Material Icon Theme), the name, the number of notes in `ansi1`. The open file's row is
     `selected`, the cursor row `hover`.
@@ -46,13 +49,13 @@ One tab named "Redpen" per space, its only pane the `redpen` mod (background `ba
     - Images: the picture; binary or very large files: a note that only a file note is possible.
     - While selecting, the title row shows "lines 4–6" (or "selection") and clickable chips
       `c comment · a looks good · d delete · esc cancel`.
-  - **[4] Notes · N · round R**, 300 px: one card per note in reading order (files: by
+  - **[4] Notes · N · round R**, the notes pane: one card per note in reading order (files: by
     path): number and icon in the kind's colour, where it is ("docs/plan.md · line 12"),
     the quote (one line, `muted`), the text; "sent" in `dim`; "place not found" when its
     text is gone. Below: the overall note card.
-- **Footer**, 28 px, `chrome`: key caps with labels for the section that has the keys, a
+- **Footer** (bottom of the doc pane), 28 px, `chrome`: key caps with labels for the section that has the keys, a
   pending key sequence, and messages (success `ansi2`, warning `ansi3`, error `blocked`).
-- **Over the tab:** the recipient picker (360 px panel, top right), the key card (`?`, all
+- **Over the doc pane:** the recipient picker (360 px panel, top right), the key card (`?`, all
   actions by scope with their keys), the file finder (560 px panel near the top: a field and
   up to 40 matches with icon, name and folder), the search field under the document.
 - **Note card** (mod `redpen-card`): a 380×230 popup beside a mouse selection (a dialog for
@@ -71,6 +74,11 @@ One tab named "Redpen" per space, its only pane the `redpen` mod (background `ba
 - Files mode: the review root is the git top level of the pane's folder (else the folder);
   the folder you were in is expanded and selected. The last file of the review opens, else
   the README. Moving onto a file in [1] opens it.
+- Panes: the digits, `Tab`, and actions that move on (enter on a reply → [3]) put Herdr's focus
+  on that section's pane; clicks and `ctrl-alt-h/l` move it as in any tab, and the pane that
+  gets it takes the keyboard (also when the tab is shown again). A tab from before the split
+  (one pane, no `part`) is split when it loads; a closed pane comes back in its place
+  within 250 ms (Herdr can't lock a pane), and the launchers add missing panes too.
 - Agent status counts when sending: `working` or `blocked` → refused with a warning, the
   next Send forces. A gone terminal, no agent or feedback over 100 KB → copied instead.
 - Notes: mouse selection → card beside it. Keyboard: `c`/`a`/`d` on the cursor block or
@@ -94,7 +102,12 @@ One tab named "Redpen" per space, its only pane the `redpen` mod (background `ba
   code list; `notes.js` [4], picker, key card; `keymap.js` actions, defaults, sequences;
   `cursor.js` keyboard selection over a block's visible text; `feedback.js` the message;
   `engine.js` runs the engine; `ui.js` sections, buttons, icons.
-- Shared state: `redpen.tabs`, `redpen.origins`, `redpen.request`, `redpen.modes`,
+- One `Session` per space in `main.js`'s module scope holds the state; each pane is a thin
+  `View` (`renderPart`). Every Session method gets its `cx` wrapped so `notify` wakes all
+  three copies (a `cx` redraws only its own copy). Key commands reach every shown copy: the
+  doc copy handles them.
+- Shared state: `redpen.panes` (`{space: {tab, list, doc, notes, sized}}`: Herdr doesn't tell
+  a mod pane its id, so `launch.js` `ensurePanes` records them), `redpen.tabs`, `redpen.origins`, `redpen.request`, `redpen.modes`,
   `redpen.recipients`, `redpen.card` (the card's answer).
 - The engine `mods/redpen/bin/redpen` (Rust): `redpen json <op>` prints one JSON object,
   `{error}` and exit 1 on failure. Ops: `replies`, `send`, `copy`, `config`, `draft-*`,
@@ -114,6 +127,11 @@ One tab named "Redpen" per space, its only pane the `redpen` mod (background `ba
 - Inputs can't live in virtual list rows, so the note card is a popup, and code notes are
   display rows. Virtual list rows have no handlers: a parent `on_mouse_down` records the
   last press (position, shift) for `on_item_click`.
+- `props()` of a mod pane has no pane id: pane ids come from the splits (`redpen.panes`).
+- Herdr gives a mod pane no keyboard when its tab is shown again; a 250 ms timer (no redraw)
+  notices the pane leave, render or the timer notices it return.
+- New side panes are split at half width; `pane.resize` sets them to 300 px once (sizes from
+  `on_size_change` divided by `zoom`).
 - `cx` can't be used in `render`; a waker task handles launcher requests and card answers
   that render notices in shared state.
 - `exec` gives the engine no stdin and no PATH: text goes as one argument after `--`, and

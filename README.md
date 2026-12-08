@@ -63,7 +63,9 @@ Keep 15 minutes. Use a refresh token instead.
 ### Keyboard first
 
 Everything works from the keyboard, vim style. The sections are numbered like lazygit's:
-`[1]` agents or files, `[2]` replies, `[3]` the document, `[4]` the notes. Press the digit
+`[1]` agents or files, `[2]` replies, `[3]` the document, `[4]` the notes. The tab is three
+Herdr panes (the list, the document, the notes), so the focused one carries Herdr's focus ring
+and `ctrl-alt-h/l` (or a click) moves between them like between any panes. Press the digit
 to jump there, `Tab` to go round, `?` for every key.
 
 | Where | Keys |

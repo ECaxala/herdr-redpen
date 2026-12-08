@@ -3,6 +3,11 @@
 ## Unreleased
 
 - The installer adds the Pi extension by itself when Pi is on the machine (`--no-pi` skips it).
+- The Redpen tab is three Herdr panes: the list ([1]/[2]), the document ([3]) and the notes ([4]).
+  Herdr frames each one and rings the focused one, `ctrl-alt-h/l` and clicks move between them,
+  and the digits and `Tab` move Herdr's focus too. An open Redpen tab is split when it loads, and a closed Redpen pane comes back.
+- Coming back to the Redpen tab gives it the keyboard again.
+- The installer stages its copies outside `mods/`, so Herdr doesn't dock them into the layout.
 
 ## 0.2.0
 

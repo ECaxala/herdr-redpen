@@ -1,7 +1,13 @@
 // Redpen: mark up an agent's replies and a repository's files, and send the
 // notes back to an agent.
 //
-// One tab per space (launch.js opens it). Replies mode: [1] the space's
+// One tab per space (launch.js opens it), split into three Herdr panes, one
+// copy of this mod each (props.part): "list" [1] (and [2]), "doc" [3],
+// "notes" [4]. Herdr frames them and rings the focused one, so they feel
+// like panes side by side; ctrl-alt-h/l and clicks move between them as
+// between any panes. The copies share one Session per space (module scope):
+// its state, keys and engine work; every copy redraws when it changes.
+// Replies mode: [1] the space's
 // agents, [2] the chosen agent's replies, [3] the reply, [4] the notes.
 // Files mode: [1] the repository's tree, [3] the file, [4] the notes of the
 // review across files. The digits jump between sections, Tab cycles; every
@@ -10,7 +16,7 @@
 // The engine (`bin/redpen`) reads, keeps notes and sends.
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle, VirtualListScrollHandle, InputState, Input } from "gpui-base";
-import { checking, focused, nextCommand, notify, openOverlay, panes, props, run, settings, setShared, shared, spaces, theme } from "herdr";
+import { checking, focused, nextCommand, notify, openOverlay, props, run, settings, setShared, shared, spaces, theme } from "herdr";
 import { engine, errorText } from "./engine.js";
 import { ACTIONS, capOf, feed, keymap, keyOf } from "./keymap.js";
 import { filesFeedback, KINDS, replyFeedback } from "./feedback.js";
@@ -20,8 +26,8 @@ import { codeBody, linesNote, paragraph, rowOfLine } from "./code.js";
 import { agentName, agentsBody, loadReplies, repliesBody, spaceAgents } from "./messages.js";
 import { fileIcon, finder, loadDir, openFile, openFolder, reveal, rows as treeRows, saveReview as saveFilesReview, startFolder, treeBody } from "./files.js";
 import { keyCard, notesBody, picker } from "./notes.js";
-import { button, icon, keyCap, section, showKey } from "./ui.js";
-import { MODES, ORIGINS, REQUEST } from "./launch.js";
+import { block, button, icon, keyCap, showKey } from "./ui.js";
+import { ensurePanes, MODES, ORIGINS, paneOf, PANES, PARTS, redpenTab, REQUEST } from "./launch.js";
 
 const CARD = "redpen.card";
 const RECIPIENTS = "redpen.recipients"; // { space: { mode: address | "copy" } }
@@ -43,11 +49,46 @@ function waker(cx, work) {
   return () => { due = true; if (wake) wake(); };
 }
 
-export default class Redpen extends View {
-  init(p, cx) {
-    this.space = p?.space ?? props()?.space ?? focused()?.space;
+/** The section ([1]–[4]) a pane part holds, and back. */
+const partOf = (n) => (n === 3 ? "doc" : n === 4 ? "notes" : "list");
+const NO_HANDLE = { focus() {}, is_focused: () => false };
+
+/**
+ * A `cx` that also redraws the other panes: its `notify` wakes every copy of
+ * the session, and tasks it spawns get one too. Every Session method gets its
+ * `cx` wrapped this way (below the class), so state changed in one pane shows
+ * in all three.
+ */
+function wrapCx(cx, session) {
+  if (cx.__redpen) return cx;
+  return new Proxy(cx, {
+    get(target, key) {
+      if (key === "__redpen") return true;
+      if (key === "notify") return () => { target.notify(); session.redraw(); };
+      if (key === "spawn") return (work) => target.spawn((c) => work(wrapCx(c, session)));
+      const value = target[key];
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+const isCx = (a) => !!a && typeof a === "object" && !a.__redpen && typeof a.notify === "function" && typeof a.spawn === "function";
+
+/** One Session per space, shared by its Redpen panes. */
+const sessions = new Map();
+function sessionFor(space) {
+  let s = sessions.get(space);
+  if (!s) sessions.set(space, (s = new Session(space)));
+  return s;
+}
+
+class Session {
+  constructor(space) {
+    this.space = space;
     this.mode = shared(MODES)?.[this.space] ?? "messages";
-    this.focus = 3;
+    this._focus = 3;
+    this.listFocus = 1;
+    this.views = new Set();
+    this.booted = false;
     this.listCursor = { 1: 0, 2: 0 };
     this.noteCursor = 0;
     this.agent = null;
@@ -80,21 +121,18 @@ export default class Redpen extends View {
     this.findInput.on("change", (_e, cx) => this.findFiles(cx));
     this.findInput.on("submit", (_e, cx) => this.pickFound(cx));
     this.finding = null;
-    this.handle = cx.focus_handle();
     const req = shared(REQUEST);
     // A request made just before this tab opened is for it.
     this.seenRequest = req && req.space === this.space && Date.now() - req.at < 10000 ? 0 : (req?.at ?? 0);
     this.seenCard = shared(CARD)?.at ?? 0;
     this.cardOpen = null;
     this.started = false;
-    this.kick = waker(cx, (cx) => this.inbox(cx));
-    // Herdr gives a mod pane no keyboard when its tab is shown again: take it back
-    // when this pane becomes the focused one. A hidden copy isn't drawn, so a cheap
-    // timer (no redraw) notices it leave; render or the timer notices it return.
-    this.shown = false;
-    this.refocus = waker(cx, (cx) => { if (!this.cardOpen && !this.searching && !this.finding && !this.handle.is_focused()) this.takeKeyboard(cx); });
-    if (checking()) return;
-    cx.timer.every(250, () => this.watchShown());
+  }
+
+  /** Once, from the first pane's cx: the engine's config. */
+  start(cx) {
+    if (this.booted || checking()) return;
+    this.booted = true;
     cx.spawn(async (cx) => {
       try {
         const c = await engine("config");
@@ -110,14 +148,44 @@ export default class Redpen extends View {
       }
       cx.notify();
     });
-    cx.spawn(async (cx) => {
-      for (;;) {
-        const c = await nextCommand();
-        try { this.command(c, cx); } catch (e) { this.say(errorText(e), "error", cx); }
-        cx.notify();
-      }
-    });
-    this.kick();
+  }
+
+  // ---- the panes ----
+
+  attach(view) { this.views.add(view); }
+  detach(view) { this.views.delete(view); }
+  viewOf(part) { for (const v of this.views) if (v.part === part) return v; return null; }
+  /** Redraw every pane (each from its own task: a cx redraws only its copy). */
+  redraw() { for (const v of this.views) v.wake?.(); }
+  /** Read requests and card answers, in any pane's task. */
+  kick() { for (const v of this.views) { v.kickInbox?.(); return; } }
+  /** Key commands reach every shown copy: one of them handles them. */
+  commandOwner() { return this.viewOf("doc") ?? this.viewOf("list") ?? this.viewOf("notes"); }
+
+  /** The section with the keys. Setting it to another pane's moves Herdr's focus there. */
+  get focus() { return this._focus; }
+  set focus(n) {
+    const before = partOf(this._focus);
+    this._focus = n;
+    if (n === 1 || n === 2) this.listFocus = n;
+    if (partOf(n) !== before) this.movePane(partOf(n));
+  }
+
+  /** The focus handle of the pane with the keys. */
+  get handle() { return this.viewOf(partOf(this._focus))?.handle ?? NO_HANDLE; }
+
+  /** Herdr's focus onto a part's pane (its copy then takes the keyboard). */
+  movePane(part) {
+    const pane = paneOf(this.space, part);
+    if (pane && focused()?.pane !== pane) run("pane.focus", { pane });
+  }
+
+  /** Herdr's focus came to a part's pane (a click, ctrl-alt-h/l, a tab switch). */
+  paneFocused(part) {
+    if (partOf(this._focus) === part) return;
+    this._focus = part === "list" ? (this.mode === "messages" ? this.listFocus : 1) : part === "doc" ? 3 : 4;
+    this.visual = null;
+    this.redraw();
   }
 
   // The open document and its review, for the mode shown.
@@ -172,23 +240,11 @@ export default class Redpen extends View {
     this.takeKeyboard(cx);
   }
 
+  /** The keyboard to the pane of the focused section. */
   takeKeyboard(cx) {
-    try { this.handle.focus(); } catch { /* not drawn yet */ }
-    cx.spawn(async (cx) => {
-      for (let i = 0; i < 8; i++) {
-        await cx.sleep(120);
-        if (this.handle.is_focused() || this.cardOpen || this.searching || this.finding) break;
-        try { this.handle.focus(); } catch { /* not drawn yet */ }
-      }
-    });
-  }
-
-  /** Is this copy's pane the focused one? On becoming so, take the keyboard. */
-  watchShown() {
-    const f = focused();
-    const shown = !!f?.pane && f.space === this.space && panes().some((p) => p.pane === f.pane && p.mod === "redpen");
-    if (shown && !this.shown) this.refocus();
-    this.shown = shown;
+    const part = partOf(this._focus);
+    this.movePane(part);
+    this.viewOf(part)?.takeKeyboard(cx);
   }
 
   setMode(mode) {
@@ -199,6 +255,8 @@ export default class Redpen extends View {
     this.confirm = false;
     this.cursor = 0;
     setShared(MODES, { ...(shared(MODES) ?? {}), [this.space]: mode });
+    const list = paneOf(this.space, "list");
+    if (list) run("pane.rename", { pane: list, name: mode === "files" ? "Files" : "Replies" });
   }
 
   switchMode(mode, cx) {
@@ -970,36 +1028,42 @@ export default class Redpen extends View {
 
   // ---- drawing ----
 
-  render() {
-    const req = shared(REQUEST);
-    const card = shared(CARD);
-    if ((req && req.space === this.space && req.at > this.seenRequest) || (card && card.space === this.space && card.at > this.seenCard) || !this.started) this.kick();
-    this.watchShown();
+  /** One pane: `view.part` says which. */
+  renderPart(view) {
     const t = theme();
-    const focusOn = (n) => (cx) => { if (this.focus !== n) { this.focus = n; this.visual = null; cx.notify(); } };
-    const left = this.mode === "messages"
-      ? v_flex().w(300).flex_none().h_full().gap(6)
-        .child(section("s1", t, { n: 1, title: "Agents", focused: this.focus === 1, body: agentsBody(this, t), onFocus: focusOn(1), grow: false, height: Math.min(260, 40 + Math.max(1, spaceAgents(this.space).length) * 30) }))
-        .child(section("s2", t, { n: 2, title: "Replies", focused: this.focus === 2, body: repliesBody(this, t), onFocus: focusOn(2) }))
-      : v_flex().w(300).flex_none().h_full()
-        .child(section("s1", t, { n: 1, title: this.files?.name ? `Files · ${this.files.name}` : "Files", focused: this.focus === 1, body: treeBody(this, t), onFocus: focusOn(1) }));
-    return v_flex().id("redpen").size_full().min_h(0).relative().bg(t.background).text_color(t.foreground)
-      .track_focus(this.handle)
-      .on_key_down((e, cx) => this.onKey(e, cx))
-      .on_mouse_down("left", (_e, cx) => { if (!this.cardOpen && !this.searching && !this.finding) this.handle.focus(); cx.notify(); })
+    const focusOn = (n) => (cx) => { if (this.focus !== n) { this.focus = n; this.visual = null; } cx.notify(); };
+    const root = v_flex().id(`redpen-${view.part}`).size_full().min_h(0).relative().bg(t.background).text_color(t.foreground)
+      .track_focus(view.handle)
+      .on_key_down((e, cx) => this.key(view, e, cx))
+      .on_mouse_down("left", (_e, cx) => { if (!this.cardOpen && !this.searching && !this.finding) view.handle.focus(); this.paneFocused(view.part); cx.notify(); })
+      .on_size_change((size, cx) => view.resized(size, cx));
+    if (view.part === "list") {
+      if (this.mode === "messages") {
+        return root
+          .child(block("s1", t, { n: 1, title: "Agents", active: this.focus === 1, body: agentsBody(this, t), onFocus: focusOn(1), grow: false, height: Math.min(260, 40 + Math.max(1, spaceAgents(this.space).length) * 30) }))
+          .child(block("s2", t, { n: 2, title: "Replies", active: this.focus === 2, body: repliesBody(this, t), onFocus: focusOn(2), divided: true }));
+      }
+      return root.child(block("s1", t, { n: 1, title: this.files?.name ? `Files · ${this.files.name}` : "Files", active: this.focus === 1, body: treeBody(this, t), onFocus: focusOn(1) }));
+    }
+    if (view.part === "notes") {
+      return root.child(block("s4", t, { n: 4, title: this.notesTitle(), active: this.focus === 4, body: notesBody(this, t), onFocus: focusOn(4) }));
+    }
+    return root
       .child(this.header(t))
-      .child(h_flex().flex_1().min_h(0).p(6).gap(6)
-        .child(left)
-        .child(v_flex().flex_1().min_w(0).h_full().gap(6)
-          .child(section("s3", t, { n: 3, title: this.docTitle(), focused: this.focus === 3, extra: this.docExtra(t), body: this.docBody(t), onFocus: focusOn(3) }))
-          .when(this.searching, (e) => e.child(h_flex().h(30).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.accent)
-            .child(div().text_size(12).text_color(t.dim).child("/"))
-            .child(Input.new(this.search).flex_1().text_size(12.5)))))
-        .child(section("s4", t, { n: 4, title: this.notesTitle(), focused: this.focus === 4, body: notesBody(this, t), onFocus: focusOn(4), grow: false, width: 300 })))
+      .child(block("s3", t, { n: 3, title: this.docTitle(), active: this.focus === 3, extra: this.docExtra(t), body: this.docBody(t), onFocus: focusOn(3) }))
+      .when(this.searching, (e) => e.child(h_flex().h(30).mx(6).mb(6).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.accent)
+        .child(div().text_size(12).text_color(t.dim).child("/"))
+        .child(Input.new(this.search).flex_1().text_size(12.5))))
       .child(this.footer(t))
       .when(this.picking, (e) => e.child(picker(this, t)))
       .when(!!this.finding, (e) => e.child(finder(this, t, Input)))
       .when(this.help, (e) => e.child(keyCard(this, t)));
+  }
+
+  /** A key in a pane: its section first, if the keys were elsewhere. */
+  key(view, e, cx) {
+    this.paneFocused(view.part);
+    this.onKey(e, cx);
   }
 
   docTitle() {
@@ -1101,5 +1165,137 @@ export default class Redpen extends View {
   labelOf(action) {
     const labels = { doc_down: "next", note_down: "next note", sel_word: "word", sel_line_end: "line end", sel_down: "extend", expand: "open", find_file: "find file" };
     return labels[action] ?? ACTIONS[action]?.label ?? action;
+  }
+}
+
+// Every Session method gets its cx wrapped (wrapCx): a change redraws all panes.
+for (const name of Object.getOwnPropertyNames(Session.prototype)) {
+  const d = Object.getOwnPropertyDescriptor(Session.prototype, name);
+  if (name === "constructor" || typeof d.value !== "function") continue;
+  const f = d.value;
+  Session.prototype[name] = function (...args) {
+    for (let i = 0; i < args.length; i++) if (isCx(args[i])) args[i] = wrapCx(args[i], this);
+    return f.apply(this, args);
+  };
+}
+
+const WIDTH = { list: 300, notes: 300 };
+
+/** One of the Redpen tab's panes. Thin: the Session does the work. */
+export default class RedpenPane extends View {
+  init(_props, cx) {
+    const p = props() ?? {};
+    this.space = p.space ?? focused()?.space;
+    // A Redpen tab from before the split (props without a part): its pane is the list.
+    this.part = PARTS.includes(p.part) ? p.part : "list";
+    this.handle = cx.focus_handle();
+    this.s = sessionFor(this.space);
+    this.wake = waker(cx, (cx) => cx.notify());
+    this.kickInbox = waker(cx, (cx) => this.s.inbox(cx));
+    // Herdr gives a mod pane no keyboard when its tab is shown again: take it
+    // back when this pane becomes the focused one. A hidden copy isn't drawn,
+    // so a cheap timer (no redraw) notices it leave; render or the timer
+    // notices it return.
+    this.shown = false;
+    this.refocus = waker(cx, (cx) => { if (!this.s.cardOpen && !this.s.searching && !this.s.finding && !this.handle.is_focused()) this.takeKeyboard(cx); });
+    this.size = null;
+    this.s.attach(this);
+    if (checking()) return;
+    this.s.start(cx);
+    cx.timer.every(250, (cx) => { this.watchShown(); this.fitWidth(); this.keepPanes(cx); });
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const c = await nextCommand();
+        try { this.command(c, cx); } catch (e) { this.s.say(errorText(e), "error", cx); }
+        cx.notify();
+      }
+    });
+    if (!PARTS.includes(p.part)) {
+      cx.spawn(async (cx) => {
+        const space = spaces().find((x) => x.id === this.space);
+        const tab = space && redpenTab(space);
+        if (tab) { try { await ensurePanes(this.space, tab, cx); } catch (e) { this.s.say(errorText(e), "error", cx); } }
+      });
+    }
+    this.s.kick();
+  }
+
+  close() { this.s.detach(this); }
+
+  pane() { return paneOf(this.space, this.part); }
+
+  /** Is this copy's pane the focused one? On becoming so, take the keyboard. */
+  watchShown() {
+    const f = focused();
+    const mine = this.pane();
+    const shown = !!f?.pane && f.space === this.space && (mine ? f.pane === mine : this.handle.is_focused());
+    if (shown && !this.shown) { this.s.paneFocused(this.part); this.refocus(); }
+    this.shown = shown;
+  }
+
+  takeKeyboard(cx) {
+    try { this.handle.focus(); } catch { /* not drawn yet */ }
+    cx.spawn(async (cx) => {
+      for (let i = 0; i < 8; i++) {
+        await cx.sleep(120);
+        if (this.handle.is_focused() || this.s.cardOpen || this.s.searching || this.s.finding) break;
+        try { this.handle.focus(); } catch { /* not drawn yet */ }
+      }
+    });
+  }
+
+  command(c, cx) {
+    if (c === "focus") {
+      const mine = this.pane();
+      if (mine && focused()?.pane !== mine) return;
+      this.s.paneFocused(this.part);
+      return this.takeKeyboard(cx);
+    }
+    if (this.s.commandOwner() === this) this.s.command(c, cx);
+  }
+
+  resized(size, _cx) {
+    this.size = size;
+    this.fitWidth();
+  }
+
+  /** The side panes go to their width after the panes change, once (launch.js marks them). */
+  fitWidth() {
+    const want = WIDTH[this.part];
+    const rec = shared(PANES)?.[this.space];
+    if (!want || !this.size || !rec?.list || !rec.doc || !rec.notes || rec.sized?.[this.part] !== false) return;
+    const pane = this.pane();
+    if (!pane) return;
+    setShared(PANES, { ...(shared(PANES) ?? {}), [this.space]: { ...rec, sized: { ...rec.sized, [this.part]: true } } });
+    const px = Math.round(this.size.width / (settings().zoom || 1) - want);
+    // Too wide: pull the inner border in; too narrow: push it out.
+    const inward = this.part === "list" ? "left" : "right";
+    const outward = this.part === "list" ? "right" : "left";
+    if (Math.abs(px) > 8) run("pane.resize", { pane, direction: px > 0 ? inward : outward, px: Math.abs(px) });
+  }
+
+  /** A closed Redpen pane comes back (one copy looks: the command owner). */
+  keepPanes(cx) {
+    if (this.s.commandOwner() !== this) return;
+    const rec = shared(PANES)?.[this.space];
+    if (!rec?.tab || !rec.list || !rec.doc || !rec.notes) return;
+    if (PARTS.every((part) => paneOf(this.space, part))) return;
+    if (!spaces().some((s) => s.tabs.some((t) => t.id === rec.tab))) return;
+    const was = focused()?.pane;
+    cx.spawn(async (cx) => {
+      try {
+        await ensurePanes(this.space, rec.tab, cx);
+        if (was && focused()?.pane !== was) run("pane.focus", { pane: was });
+      } catch (e) { this.s.say(errorText(e), "error", cx); }
+    });
+  }
+
+  render() {
+    const s = this.s;
+    const req = shared(REQUEST);
+    const card = shared(CARD);
+    if ((req && req.space === s.space && req.at > s.seenRequest) || (card && card.space === s.space && card.at > s.seenCard) || !s.started) s.kick();
+    this.watchShown();
+    return s.renderPart(this);
   }
 }

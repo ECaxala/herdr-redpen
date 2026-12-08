@@ -6,6 +6,8 @@
 - The Redpen tab is three Herdr panes: the list ([1]/[2]), the document ([3]) and the notes ([4]).
   Herdr frames each one and rings the focused one, `ctrl-alt-h/l` and clicks move between them,
   and the digits and `Tab` move Herdr's focus too. An open Redpen tab is split when it loads, and a closed Redpen pane comes back.
+- Replies | Files sits on top of the list pane (`m` works there only, and the keys stay there); section titles have no numbers, and the footer
+  shows the keys to the other sections (`1` agents, `2` replies, `tab` next section).
 - Coming back to the Redpen tab gives it the keyboard again.
 - The installer stages its copies outside `mods/`, so Herdr doesn't dock them into the layout.
 

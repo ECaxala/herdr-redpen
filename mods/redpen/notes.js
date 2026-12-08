@@ -1,4 +1,4 @@
-// Section [4]: every note of the review in reading order, the overall note,
+// The notes pane: every note of the review in reading order, the overall note,
 // and the recipient picker and key card drawn over the tab.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -51,7 +51,7 @@ export function picker(v, t) {
       .when(!!a && a.address === v.recipient(), (e) => e.child(div().text_color(t.accent).child(icon("check", 12))))));
 }
 
-const SCOPE_TITLES = { global: "Anywhere", list: "Lists", doc: "Document", visual: "Selecting (v, V)", notes: "Notes [4]" };
+const SCOPE_TITLES = { global: "Anywhere", list: "Lists", doc: "Document", visual: "Selecting (v, V)", notes: "Notes" };
 
 /** The key card (`?`): every action and its keys, from the keymap in force. */
 export function keyCard(v, t) {

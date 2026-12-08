@@ -49,7 +49,7 @@ function waker(cx, work) {
   return () => { due = true; if (wake) wake(); };
 }
 
-/** The section ([1]–[4]) a pane part holds, and back. */
+/** The pane part holding a section (1 agents/files, 2 replies, 3 document, 4 notes). */
 const partOf = (n) => (n === 3 ? "doc" : n === 4 ? "notes" : "list");
 const NO_HANDLE = { focus() {}, is_focused: () => false };
 
@@ -261,7 +261,7 @@ class Session {
 
   switchMode(mode, cx) {
     this.setMode(mode);
-    this.focus = mode === "files" ? 1 : 3;
+    this.focus = 1; // the switch is in the list pane: the keys stay there
     if (mode === "files" && !this.files) cx.spawn(async (cx) => openFolder(this, startFolder(this, null), cx));
     if (mode === "messages" && !this.agent) {
       const list = spaceAgents(this.space);
@@ -762,7 +762,7 @@ class Session {
     switch (action) {
       case "next_section": return step(1);
       case "prev_section": return step(-1);
-      case "switch_mode": return this.switchMode(this.mode === "messages" ? "files" : "messages", cx);
+      case "switch_mode": if (partOf(this.focus) !== "list") return; return this.switchMode(this.mode === "messages" ? "files" : "messages", cx);
       case "pick_recipient": this.picking = true; this.pickCursor = Math.max(0, this.recipients().findIndex((a) => (a?.address ?? null) === this.recipient())); return;
       case "send": return this.send(cx);
       case "send_all": return this.send(cx, { all: true });
@@ -1038,19 +1038,20 @@ class Session {
       .on_mouse_down("left", (_e, cx) => { if (!this.cardOpen && !this.searching && !this.finding) view.handle.focus(); this.paneFocused(view.part); cx.notify(); })
       .on_size_change((size, cx) => view.resized(size, cx));
     if (view.part === "list") {
+      const list = root.child(this.modeBar(t));
       if (this.mode === "messages") {
-        return root
-          .child(block("s1", t, { n: 1, title: "Agents", active: this.focus === 1, body: agentsBody(this, t), onFocus: focusOn(1), grow: false, height: Math.min(260, 40 + Math.max(1, spaceAgents(this.space).length) * 30) }))
-          .child(block("s2", t, { n: 2, title: "Replies", active: this.focus === 2, body: repliesBody(this, t), onFocus: focusOn(2), divided: true }));
+        return list
+          .child(block("s1", t, { title: "Agents", active: this.focus === 1, body: agentsBody(this, t), onFocus: focusOn(1), grow: false, height: Math.min(260, 40 + Math.max(1, spaceAgents(this.space).length) * 30) }))
+          .child(block("s2", t, { title: "Replies", active: this.focus === 2, body: repliesBody(this, t), onFocus: focusOn(2), divided: true }));
       }
-      return root.child(block("s1", t, { n: 1, title: this.files?.name ? `Files · ${this.files.name}` : "Files", active: this.focus === 1, body: treeBody(this, t), onFocus: focusOn(1) }));
+      return list.child(block("s1", t, { title: this.files?.name ? `Files · ${this.files.name}` : "Files", active: this.focus === 1, body: treeBody(this, t), onFocus: focusOn(1) }));
     }
     if (view.part === "notes") {
-      return root.child(block("s4", t, { n: 4, title: this.notesTitle(), active: this.focus === 4, body: notesBody(this, t), onFocus: focusOn(4) }));
+      return root.child(block("s4", t, { title: this.notesTitle(), active: this.focus === 4, body: notesBody(this, t), onFocus: focusOn(4) }));
     }
     return root
       .child(this.header(t))
-      .child(block("s3", t, { n: 3, title: this.docTitle(), active: this.focus === 3, extra: this.docExtra(t), body: this.docBody(t), onFocus: focusOn(3) }))
+      .child(block("s3", t, { title: this.docTitle(), active: this.focus === 3, extra: this.docExtra(t), body: this.docBody(t), onFocus: focusOn(3) }))
       .when(this.searching, (e) => e.child(h_flex().h(30).mx(6).mb(6).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.accent)
         .child(div().text_size(12).text_color(t.dim).child("/"))
         .child(Input.new(this.search).flex_1().text_size(12.5))))
@@ -1095,7 +1096,7 @@ class Session {
 
   docBody(t) {
     const doc = this.doc;
-    if (this.mode === "files" && !doc) return div().p(16).text_size(12.5).text_color(t.dim).child(this.files?.root ? "Choose a file in [1], or press ctrl-p." : "");
+    if (this.mode === "files" && !doc) return div().p(16).text_size(12.5).text_color(t.dim).child(this.files?.root ? "Choose a file on the left, or press ctrl-p." : "");
     if (doc?.view === "code" && !doc.error) return codeBody(this, t);
     if (doc?.view === "image") {
       return v_flex().id("img-scroll").size_full().overflow_y_scrollbar().p(16).gap(8)
@@ -1118,19 +1119,10 @@ class Session {
     const review = this.review;
     const overallPending = !!(review?.overall?.trim() && (this.mode !== "files" || review.overall_sent !== review.overall));
     const count = this.outgoing(false).notes.length + (overallPending ? 1 : 0);
-    const tab = (mode, label) => h_flex().id(`mode-${mode}`).h(24).px(10).items_center().rounded(5).cursor_pointer().text_size(12)
-      .when(this.mode === mode, (e) => e.bg(t.selected).text_color(t.foreground))
-      .when(this.mode !== mode, (e) => e.text_color(t.muted).hover((s) => s.bg(t.hover)))
-      .on_click((_e, cx) => { this.switchMode(mode, cx); cx.notify(); })
-      .child(label);
     const sendLabel = this.confirm ? "Send anyway" : count ? `Send ${count}${this.mode === "files" ? " new" : ""}` : "Send";
     return h_flex().h(40).px(10).gap(10).items_center().flex_none().border_b_1().border_color(t.border).bg(t.chrome)
       .child(h_flex().gap(6).items_center().text_color(t.ansi1).child(icon("pen-line", 15))
         .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("Redpen")))
-      .child(h_flex().gap(2).p(2).rounded(6).bg(t.surface)
-        .child(tab("messages", "Replies"))
-        .child(tab("files", "Files"))
-        .child(div().pl(4).pr(2).child(keyCap(showKey(this.cap("switch_mode")), t))))
       .when(this.mode === "files" && !!this.doc?.icon, (e) => e.child(h_flex().gap(6).items_center().min_w(0)
         .child(fileIcon(this.doc.icon)).child(div().truncate().text_size(12).text_color(t.muted).child(this.doc.path))))
       .child(div().flex_1())
@@ -1144,14 +1136,28 @@ class Session {
       .child(button("send", t, { label: sendLabel, iconName: "send", primary: true, cap: showKey(this.cap("send")), disabled: !count && !this.confirm, onClick: (cx) => this.send(cx) }));
   }
 
+  /** Top of the list pane: Replies | Files, as tall as the document's header. */
+  modeBar(t) {
+    const tab = (mode, label) => h_flex().id(`mode-${mode}`).h(24).px(10).items_center().rounded(5).cursor_pointer().text_size(12)
+      .when(this.mode === mode, (e) => e.bg(t.selected).text_color(t.foreground))
+      .when(this.mode !== mode, (e) => e.text_color(t.muted).hover((s) => s.bg(t.hover)))
+      .on_click((_e, cx) => { this.switchMode(mode, cx); cx.notify(); })
+      .child(label);
+    return h_flex().h(40).px(10).gap(8).items_center().flex_none().border_b_1().border_color(t.border).bg(t.chrome)
+      .child(h_flex().gap(2).p(2).rounded(6).bg(t.surface)
+        .child(tab("messages", "Replies"))
+        .child(tab("files", "Files")))
+      .child(keyCap(showKey(this.cap("switch_mode")), t));
+  }
+
   footer(t) {
     const files = this.mode === "files";
     const chips = this.visual
       ? (this.visual.lines ? ["sel_down", "sel_comment", "sel_approve", "sel_strike", "sel_copy", "sel_cancel"] : ["sel_word", "sel_line_end", "sel_comment", "sel_approve", "sel_strike", "sel_copy", "sel_cancel"])
-      : this.focus === 3 ? ["doc_down", "comment", "approve", "strike", "visual", "search", ...(files ? ["file_note", "find_file"] : []), "send", "help"]
-      : this.focus === 4 ? ["note_down", "note_open", "note_edit", "note_delete", "overall_note", ...(files ? ["new_round"] : []), "send", "help"]
-      : files ? ["down", "expand", "collapse", "find_file", "hidden", "send", "help"]
-      : ["down", "open", "reload", "pick_recipient", "send", "help"];
+      : this.focus === 3 ? ["doc_down", "comment", "approve", "strike", "visual", "search", ...(files ? ["file_note", "find_file"] : []), "next_section", "send", "help"]
+      : this.focus === 4 ? ["note_down", "note_open", "note_edit", "note_delete", "overall_note", ...(files ? ["new_round"] : []), "next_section", "send", "help"]
+      : files ? ["down", "expand", "collapse", "find_file", "hidden", "switch_mode", "next_section", "send", "help"]
+      : ["down", "open", this.focus === 1 ? "section_2" : "section_1", "switch_mode", "next_section", "reload", "pick_recipient", "send", "help"];
     const colors = { error: t.blocked, warning: t.ansi3, success: t.ansi2, info: t.muted };
     return h_flex().h(28).px(10).gap(12).items_center().flex_none().border_t_1().border_color(t.border).bg(t.chrome)
       .children(chips.map((a) => h_flex().gap(4).items_center()
@@ -1163,7 +1169,8 @@ class Session {
   }
 
   labelOf(action) {
-    const labels = { doc_down: "next", note_down: "next note", sel_word: "word", sel_line_end: "line end", sel_down: "extend", expand: "open", find_file: "find file" };
+    const labels = { doc_down: "next", note_down: "next note", sel_word: "word", sel_line_end: "line end", sel_down: "extend", expand: "open", find_file: "find file",
+      section_1: this.mode === "files" ? "files" : "agents", section_2: "replies", next_section: "next section" };
     return labels[action] ?? ACTIONS[action]?.label ?? action;
   }
 }

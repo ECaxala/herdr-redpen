@@ -13,16 +13,19 @@ mod (background `background`) with `props.part`: **list** (300 px, named "Replie
 "Files"), **doc** (the rest, named "Redpen") and **notes** (300 px, named "Notes"). Herdr
 draws their frames, headers and the focus ring on the focused pane; inside, no borders.
 
+- **Mode bar** (top of the list pane), 40 px, `chrome`, a `border` line beneath: a segmented
+  switch **Replies | Files** on `surface` (the shown one `selected`) and the key cap `m`.
+  `m` works only while the list pane has the keys, and the keys stay there after switching.
 - **Header** (top of the doc pane), 40 px, background `chrome`, a `border` line beneath. Left to right: a pen icon
-  in `ansi1` and "Redpen" (13.5 px, semibold); a segmented switch **Replies | Files** on
-  `surface` (the shown one `selected`) with the key cap `m`; in files mode the open file's
+  in `ansi1` and "Redpen" (13.5 px, semibold); in files mode the open file's
   icon and path (12 px, `muted`); a spacer; the **recipient** button ("to Claude Code · 1 ⌄"
   with key cap `t`, 26 px, 1 px `input` border, `accent` while the picker is open); **Copy**
   (outlined, copy icon, cap `Y`); **Send N** (filled `solid`/`solid_foreground`, send icon,
   cap `S`; "Send N new" in files mode, "Send anyway" after a refusal). Disabled at opacity 0.45.
 - **Sections**, one per pane ([1] and [2] stacked in the list pane, a `border` line between).
-  Each has a 28 px title row with a `border` line beneath: `[n]` (11 px, semibold, `accent`
-  while it has the keys, else `dim`) and the title (12 px semibold, `foreground` or `muted`).
+  Each has a 28 px title row with a `border` line beneath: the title (12 px semibold, `accent`
+  while it has the keys, else `muted`). No numbers: the digits still jump (1 agents/files,
+  2 replies, 3 document, 4 notes).
   - Replies mode, list pane: **[1] Agents** (height 40 + 30 per agent, at most
     260): status dot, agent name, tab name. **[2] Replies**: per reply the time (11 px,
     `dim`), "re: <prompt>" (11 px, `dim`, truncated), the reply's first line (12.5 px), and
@@ -53,7 +56,8 @@ draws their frames, headers and the focus ring on the focused pane; inside, no b
     path): number and icon in the kind's colour, where it is ("docs/plan.md · line 12"),
     the quote (one line, `muted`), the text; "sent" in `dim`; "place not found" when its
     text is gone. Below: the overall note card.
-- **Footer** (bottom of the doc pane), 28 px, `chrome`: key caps with labels for the section that has the keys, a
+- **Footer** (bottom of the doc pane), 28 px, `chrome`: key caps with labels for the section that has the keys
+  (in the list also the digit for the other list section, "2 replies" / "1 agents", and `tab` next section), a
   pending key sequence, and messages (success `ansi2`, warning `ansi3`, error `blocked`).
 - **Over the doc pane:** the recipient picker (360 px panel, top right), the key card (`?`, all
   actions by scope with their keys), the file finder (560 px panel near the top: a field and

@@ -62,16 +62,17 @@ Keep 15 minutes. Use a refresh token instead.
 
 ### Keyboard first
 
-Everything works from the keyboard, vim style. The sections are numbered like lazygit's:
-`[1]` agents or files, `[2]` replies, `[3]` the document, `[4]` the notes. The tab is three
+Everything works from the keyboard, vim style. Digits jump between the sections:
+`1` agents or files, `2` replies, `3` the document, `4` the notes; the footer shows the
+keys of the section you're in. The tab is three
 Herdr panes (the list, the document, the notes), so the focused one carries Herdr's focus ring
 and `ctrl-alt-h/l` (or a click) moves between them like between any panes. Press the digit
 to jump there, `Tab` to go round, `?` for every key.
 
 | Where | Keys |
 |---|---|
-| anywhere | `1`–`4` section · `Tab` next · `m` replies/files · `t` choose the agent · `S` send · `A` send all again · `Y` copy · `O` overall note · `R` new round · `r` reload · `cmd-p` find a file · `?` keys · `q` back to your tab |
-| lists | `j`/`k` · `gg`/`G` · `ctrl-d`/`ctrl-u` · `enter` open · `h`/`l` close/open folder · `/` find a file · `.` hidden files |
+| anywhere | `1`–`4` section · `Tab` next · `t` choose the agent · `S` send · `A` send all again · `Y` copy · `O` overall note · `R` new round · `r` reload · `cmd-p` find a file · `?` keys · `q` back to your tab |
+| lists | `m` replies/files (left pane) · `j`/`k` · `gg`/`G` · `ctrl-d`/`ctrl-u` · `enter` open · `h`/`l` close/open folder · `/` find a file · `.` hidden files |
 | document | `j`/`k` block or line · `{`/`}` heading or paragraph · `/` search, `n`/`N` · `c` comment · `a` looks good · `d` delete · `F` file note · `o` rendered/source · `v` select · `V` select lines |
 | selecting | `h j k l w b e 0 $` move · `c` `a` `d` mark · `y` copy · `esc` cancel |
 | notes `[4]` | `j`/`k` · `enter` go to · `e` edit · `x` remove |

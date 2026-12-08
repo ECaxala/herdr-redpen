@@ -31,7 +31,8 @@ export function notesBody(v, t) {
       .hover((s) => s.bg(t.hover))
       .on_mouse_down("left", (e, cx) => v.editOverall(e.position, cx))
       .child(h_flex().gap(6).items_center().text_color(t.ansi1).child(icon("notebook-pen", 12))
-        .child(div().text_size(11).text_color(t.dim).child(`Overall note (${showKey(v.cap("overall_note"))})`)))
+        .child(div().text_size(11).text_color(t.dim).child("Overall note"))
+        .when(v.peek === "notes", (e) => e.child(keyCap(showKey(v.cap("overall_note")), t))))
       .child(div().text_size(12.5).text_color(overall ? t.foreground : t.dim).child(overall || "None")));
 }
 

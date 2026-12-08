@@ -5,9 +5,14 @@
 - The installer adds the Pi extension by itself when Pi is on the machine (`--no-pi` skips it).
 - The Redpen tab is three Herdr panes: the list ([1]/[2]), the document ([3]) and the notes ([4]).
   Herdr frames each one and rings the focused one, `ctrl-alt-h/l` and clicks move between them,
-  and the digits and `Tab` move Herdr's focus too. An open Redpen tab is split when it loads, and a closed Redpen pane comes back.
-- Replies | Files sits on top of the list pane (`m` works there only, and the keys stay there); section titles have no numbers, and the footer
-  shows the keys to the other sections (`1` agents, `2` replies, `tab` next section).
+  and `3`/`4` move Herdr's focus too. An open Redpen tab is split when it loads, and a closed Redpen pane comes back.
+- The active pane's bottom row shows "? hold for keys" (the others stay empty): holding `?` shows that pane's keys in the row and next to
+  what they change (`m`, `tab`, `t`, `Y`, `S`, `O`, `/`); they hide again when it's let go. Up/down show as ↑ k ↓ j.
+- Replies are read again when the agent stops working, and the newest reply follows along while it has no notes.
+  In files mode the tree and the open file follow changes on disk.
+- Replies | Files sits on top of the list pane (`m` works there only, and the keys stay there); section titles have no numbers; in the list
+  pane `Tab` switches between agents and replies (`1`, `2` and pane cycling with `Tab` are gone).
+- The panes are named "Replies"/"Files", "Review" and "Notes", each with the red pen at the top.
 - Coming back to the Redpen tab gives it the keyboard again.
 - The installer stages its copies outside `mods/`, so Herdr doesn't dock them into the layout.
 

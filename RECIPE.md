@@ -10,8 +10,10 @@ pen. Everything works with the mouse and, vim style, from the keyboard.
 
 One tab named "Redpen" per space with three panes side by side, each a copy of the `redpen`
 mod (background `background`) with `props.part`: **list** (300 px, named "Replies" or
-"Files"), **doc** (the rest, named "Redpen") and **notes** (300 px, named "Notes"). Herdr
-draws their frames, headers and the focus ring on the focused pane; inside, no borders.
+"Files"), **doc** (the rest, "Review") and **notes** (300 px, "Notes"): a red pen
+(`pen-line`, `ansi1`) at the start of each pane's top row ties them together (Herdr's pane header shows no icon for mod panes). Herdr draws
+their frames, headers and the focus ring on the focused pane; inside, no borders. Names are
+set again when they drift (a mode switch renames the list pane).
 
 - **Mode bar** (top of the list pane), 40 px, `chrome`, a `border` line beneath: a segmented
   switch **Replies | Files** on `surface` (the shown one `selected`) and the key cap `m`.
@@ -24,8 +26,8 @@ draws their frames, headers and the focus ring on the focused pane; inside, no b
   cap `S`; "Send N new" in files mode, "Send anyway" after a refusal). Disabled at opacity 0.45.
 - **Sections**, one per pane ([1] and [2] stacked in the list pane, a `border` line between).
   Each has a 28 px title row with a `border` line beneath: the title (12 px semibold, `accent`
-  while it has the keys, else `muted`). No numbers: the digits still jump (1 agents/files,
-  2 replies, 3 document, 4 notes).
+  while it has the keys, else `muted`). No numbers: `3` and `4` jump to the document and the
+  notes; in the list pane `Tab`/`shift-tab` switch between agents and replies.
   - Replies mode, list pane: **[1] Agents** (height 40 + 30 per agent, at most
     260): status dot, agent name, tab name. **[2] Replies**: per reply the time (11 px,
     `dim`), "re: <prompt>" (11 px, `dim`, truncated), the reply's first line (12.5 px), and
@@ -56,10 +58,14 @@ draws their frames, headers and the focus ring on the focused pane; inside, no b
     path): number and icon in the kind's colour, where it is ("docs/plan.md · line 12"),
     the quote (one line, `muted`), the text; "sent" in `dim`; "place not found" when its
     text is gone. Below: the overall note card.
-- **Footer** (bottom of the doc pane), 28 px, `chrome`: key caps with labels for the section that has the keys
-  (in the list also the digit for the other list section, "2 replies" / "1 agents", and `tab` next section), a
-  pending key sequence, and messages (success `ansi2`, warning `ansi3`, error `blocked`).
-- **Over the doc pane:** the recipient picker (360 px panel, top right), the key card (`?`, all
+- **Footer** (bottom of every pane), at least 28 px, `chrome`, wrapping, empty except in the pane with the keys:
+  "`?` hold for keys", the pending key sequence and messages. While `?` is held in
+  a pane (key down to key up), that pane shows its keys: in its footer (key cap and label;
+  up/down as "↑ k ↓ j"; no pane cycling, no reload) and next to what they change: `m` at
+  Replies | Files, `tab` on the other list section's title, `/` search in the document's
+  title, `t`/`Y`/`S` on the recipient, Copy and Send, `O` on the overall note. Otherwise those
+  caps are hidden. While selecting, the selection's keys always show.
+- **Over the doc pane:** the recipient picker (360 px panel, top right), the key card (`herdr-app do redpen.help`; `?` itself is held for the pane's keys; all
   actions by scope with their keys), the file finder (560 px panel near the top: a field and
   up to 40 matches with icon, name and folder), the search field under the document.
 - **Note card** (mod `redpen-card`): a 380×230 popup beside a mouse selection (a dialog for
@@ -74,11 +80,14 @@ draws their frames, headers and the focus ring on the focused pane; inside, no b
   remembered tab; showing the other mode: switch. `q` also goes back.
 - Replies mode: the agent of the pane the key was pressed in is chosen (else the first),
   its newest reply opens, the document has the keys. Moving in [1] or [2] opens what the
-  cursor is on. Replies are kept for 15 s; `r` reads again.
+  cursor is on. Replies are kept for 15 s; when the open agent stops working they're read
+  again, and the newest reply follows along while it has no notes (`r` still reads again).
 - Files mode: the review root is the git top level of the pane's folder (else the folder);
   the folder you were in is expanded and selected. The last file of the review opens, else
-  the README. Moving onto a file in [1] opens it.
-- Panes: the digits, `Tab`, and actions that move on (enter on a reply → [3]) put Herdr's focus
+  the README. Moving onto a file in [1] opens it. A `watchFolder` on the root reloads the
+  changed folders of the tree and the open file (cursor and scroll kept; not while selecting
+  or writing a note).
+- Panes: `3`, `4`, and actions that move on (enter on a reply → [3]) put Herdr's focus
   on that section's pane; clicks and `ctrl-alt-h/l` move it as in any tab, and the pane that
   gets it takes the keyboard (also when the tab is shown again). A tab from before the split
   (one pane, no `part`) is split when it loads; a closed pane comes back in its place

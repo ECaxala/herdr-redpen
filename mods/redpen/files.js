@@ -116,18 +116,22 @@ export function saveReview(v, cx) {
   });
 }
 
-export async function openFile(v, rel, cx, { source = false } = {}) {
+/** Opens a file; `keep`: the same file read again (it changed): cursor and scroll stay. */
+export async function openFile(v, rel, cx, { source = false, keep = false } = {}) {
   const f = v.files;
   try {
     const file = await engine("file", ["--root", f.root, "--path", rel, ...(source ? ["--source"] : [])]);
-    v.docs.files = toDoc(file, source);
-    v.cursor = 0;
+    const doc = (v.docs.files = toDoc(file, source));
+    const last = Math.max(0, (doc.view === "code" ? doc.lines.length : doc.blocks.length) - 1);
+    v.cursor = keep ? Math.min(v.cursor, last) : 0;
     v.visual = null;
     v.match = null;
     v.docKey = rel.replace(/[^a-z0-9]/gi, "").slice(-24);
     reanchor(v);
-    v.docScroll.scroll_to_item(0);
-    v.codeScroll.scroll_to_item(0);
+    if (!keep) {
+      v.docScroll.scroll_to_item(0);
+      v.codeScroll.scroll_to_item(0);
+    }
     saveReview(v, cx);
   } catch (e) {
     v.docs.files = { kind: "file", path: rel, error: errorText(e), blocks: [] };

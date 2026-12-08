@@ -13,7 +13,8 @@ export const REQUEST = "redpen.request"; // { space, mode, terminal, cwd, at }
 export const MODES = "redpen.modes"; // { space: mode }, what each Redpen tab shows
 export const PANES = "redpen.panes"; // { space: { tab, list, doc, notes, sized } }: the tab's panes
 export const PARTS = ["list", "doc", "notes"];
-const NAMES = { list: (mode) => (mode === "files" ? "Files" : "Replies"), doc: () => "Redpen", notes: () => "Notes" };
+/** A pane's name in Herdr's pane header (the red pen inside ties the three together). */
+export const paneName = (part, mode) => (part === "list" ? (mode === "files" ? "Files" : "Replies") : part === "doc" ? "Review" : "Notes");
 
 const redpenPane = (tab) => panes().find((p) => p.mod === "redpen" && p.tab === tab) ?? null;
 
@@ -74,10 +75,11 @@ export async function ensurePanes(space, tab, cx) {
     }
     if (!rec.doc) { rec.doc = await split(rec.list, "doc"); made = true; }
     if (!rec.notes) { rec.notes = await split(rec.doc, "notes"); made = true; }
-    if (made) {
-      rec.sized = { list: false, notes: false };
-      const mode = shared(MODES)?.[space] ?? "messages";
-      for (const part of PARTS) run("pane.rename", { pane: rec[part], name: NAMES[part](mode) });
+    if (made) rec.sized = { list: false, notes: false };
+    const mode = shared(MODES)?.[space] ?? "messages";
+    for (const part of PARTS) {
+      const name = paneName(part, mode);
+      if (panes().find((p) => p.pane === rec[part])?.name !== name) run("pane.rename", { pane: rec[part], name });
     }
     put(PANES, space, rec);
     return rec;

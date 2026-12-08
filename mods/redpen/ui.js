@@ -50,13 +50,14 @@ export function keyCap(text, t, onSolid = false) {
  * A section inside one of the tab's panes: its title on top, accented while
  * it has the keys. Herdr frames the pane itself, so no border.
  */
-export function block(id, t, { title, active, extra, body, onFocus, grow = true, height, divided = false }) {
+export function block(id, t, { title, active, extra, body, onFocus, grow = true, height, divided = false, lead = null }) {
   return v_flex().id(id).min_h(0).min_w(0)
     .when(grow, (e) => e.flex_1())
     .when(height != null, (e) => e.h(height).flex_none())
     .when(divided, (e) => e.border_t_1().border_color(t.border))
     .on_mouse_down("left", (_e, cx) => onFocus?.(cx))
     .child(h_flex().h(28).px(10).gap(6).items_center().flex_none().border_b_1().border_color(t.border)
+      .when(!!lead, (e) => e.child(div().flex_none().text_color(t.ansi1).child(lead)))
       .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(active ? t.accent : t.muted).child(title))
       .when(!!extra, (e) => e.child(extra)))
     .child(v_flex().flex_1().min_h(0).child(body));

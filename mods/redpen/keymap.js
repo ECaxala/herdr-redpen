@@ -16,12 +16,8 @@ export const SCOPES = ["visual", "doc", "list", "notes", "global"];
 /** action → { scope, label, keys } */
 export const ACTIONS = {
   // Anywhere in the tab.
-  section_1: { scope: "global", label: "agents / files", keys: ["1"] },
-  section_2: { scope: "global", label: "replies", keys: ["2"] },
   section_3: { scope: "global", label: "document", keys: ["3"] },
   section_4: { scope: "global", label: "notes", keys: ["4"] },
-  next_section: { scope: "global", label: "next section", keys: ["tab"] },
-  prev_section: { scope: "global", label: "previous section", keys: ["shift-tab"] },
   pick_recipient: { scope: "global", label: "choose the agent", keys: ["t"] },
   send: { scope: "global", label: "send (new notes)", keys: ["S", "cmd-enter"] },
   send_all: { scope: "global", label: "send all notes again", keys: ["A"] },
@@ -45,6 +41,7 @@ export const ACTIONS = {
   filter: { scope: "list", label: "find a file", keys: ["/"] },
   hidden: { scope: "list", label: "hidden files", keys: ["."] },
   switch_mode: { scope: "list", label: "replies / files", keys: ["m"] },
+  toggle_list: { scope: "list", label: "agents / replies", keys: ["tab", "shift-tab"] },
   // The document.
   doc_down: { scope: "doc", label: "next block", keys: ["j", "down"] },
   doc_up: { scope: "doc", label: "previous block", keys: ["k", "up"] },

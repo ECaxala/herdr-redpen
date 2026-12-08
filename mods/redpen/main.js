@@ -16,7 +16,7 @@
 // The engine (`bin/redpen`) reads, keeps notes and sends.
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle, VirtualListScrollHandle, InputState, Input } from "gpui-base";
-import { checking, focused, nextCommand, notify, openOverlay, props, run, settings, setShared, shared, spaces, theme } from "herdr";
+import { agents, checking, focused, nextCommand, notify, openOverlay, panes, props, run, settings, setShared, shared, spaces, theme, watchFolder } from "herdr";
 import { engine, errorText } from "./engine.js";
 import { ACTIONS, capOf, feed, keymap, keyOf } from "./keymap.js";
 import { filesFeedback, KINDS, replyFeedback } from "./feedback.js";
@@ -27,7 +27,7 @@ import { agentName, agentsBody, loadReplies, repliesBody, spaceAgents } from "./
 import { fileIcon, finder, loadDir, openFile, openFolder, reveal, rows as treeRows, saveReview as saveFilesReview, startFolder, treeBody } from "./files.js";
 import { keyCard, notesBody, picker } from "./notes.js";
 import { block, button, icon, keyCap, showKey } from "./ui.js";
-import { ensurePanes, MODES, ORIGINS, paneOf, PANES, PARTS, redpenTab, REQUEST } from "./launch.js";
+import { ensurePanes, MODES, paneName, ORIGINS, paneOf, PANES, PARTS, redpenTab, REQUEST } from "./launch.js";
 
 const CARD = "redpen.card";
 const RECIPIENTS = "redpen.recipients"; // { space: { mode: address | "copy" } }
@@ -103,6 +103,7 @@ class Session {
     this.picking = false;
     this.pickCursor = 0;
     this.help = false;
+    this.peek = null; // the pane whose keys show while `?` is held
     this.pending = "";
     this.flash = null;
     this.confirm = false;
@@ -133,6 +134,7 @@ class Session {
   start(cx) {
     if (this.booted || checking()) return;
     this.booted = true;
+    this.watchFiles(cx);
     cx.spawn(async (cx) => {
       try {
         const c = await engine("config");
@@ -182,6 +184,7 @@ class Session {
 
   /** Herdr's focus came to a part's pane (a click, ctrl-alt-h/l, a tab switch). */
   paneFocused(part) {
+    if (this.peek && this.peek !== part) this.peek = null;
     if (partOf(this._focus) === part) return;
     this._focus = part === "list" ? (this.mode === "messages" ? this.listFocus : 1) : part === "doc" ? 3 : 4;
     this.visual = null;
@@ -206,6 +209,7 @@ class Session {
       this.started = true;
       await this.applyRequest(req, cx);
     }
+    if (this.repliesDue) { this.repliesDue = false; await this.refreshReplies(cx); }
     const card = shared(CARD);
     if (card && card.space === this.space && card.at > this.seenCard) {
       this.seenCard = card.at;
@@ -219,6 +223,72 @@ class Session {
         if (list.length && !this.agent) this.chooseAgent(list[0].address, cx);
       }
     }
+    cx.notify();
+  }
+
+  /**
+   * The open agent stopped working: read its replies again (from render, via
+   * the inbox). The newest reply follows along while it has no notes.
+   */
+  noticeAgents() {
+    const status = this.agent ? agents().find((a) => a.address === this.agent)?.status ?? null : null;
+    const was = this.agentStatus;
+    this.agentStatus = status;
+    if (this.agent && this.agentWas === this.agent && was === "working" && status !== "working") { this.repliesDue = true; this.kick(); }
+    this.agentWas = this.agent;
+  }
+
+  async refreshReplies(cx) {
+    const address = this.agent;
+    if (!address) return;
+    const doc = this.docs.messages;
+    const newest = this.replies.get(address)?.found?.replies?.[0];
+    const following = doc?.address === address && newest && doc.reply.id === newest.id;
+    const review = this.reviews.messages;
+    const quiet = !review?.notes?.length && !review?.overall?.trim() && !this.cardOpen && !this.visual;
+    const entry = await loadReplies(this, address, cx, { force: true });
+    const list = entry.found?.replies ?? [];
+    if (following && quiet && list[0] && list[0].id !== doc.reply.id) {
+      this.listCursor[2] = 0;
+      this.openReply(address, entry.found, list[0], cx);
+    } else if (doc?.address === address) {
+      const i = list.findIndex((r) => r.id === doc.reply.id);
+      if (i >= 0) this.listCursor[2] = i;
+    }
+    this.countDrafts(address, entry.found, cx);
+    cx.notify();
+  }
+
+  /** Files mode: the tree and the open file follow the folder (watchFolder). */
+  watchFiles(cx) {
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const root = this.mode === "files" ? this.files?.root : null;
+        if (!root) { await cx.sleep(1000); continue; }
+        let paths;
+        try { paths = await watchFolder(root); } catch { await cx.sleep(5000); continue; }
+        if (!paths?.length || this.files?.root !== root) continue;
+        await cx.sleep(300); // a burst (a save, a checkout) settles
+        try { await this.refreshFiles(root, paths, cx); } catch (e) { console.error(`redpen: ${errorText(e)}`); }
+      }
+    });
+  }
+
+  async refreshFiles(root, paths, cx) {
+    const f = this.files;
+    if (!f?.children) return;
+    const rels = paths.map((p) => (p === root ? "" : p.startsWith(`${root}/`) ? p.slice(root.length + 1) : null)).filter((r) => r !== null && !/^\.git(\/|$)/.test(r));
+    if (!rels.length) return;
+    const all = rels.includes("");
+    const dirs = new Set();
+    for (const rel of rels) {
+      const parent = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+      if (all || f.children.has(parent)) dirs.add(parent);
+      if (f.children.has(rel)) dirs.add(rel);
+    }
+    for (const dir of all ? [...f.children.keys()] : dirs) if (f.children.has(dir)) await loadDir(this, dir, cx);
+    const open = this.docs.files;
+    if (open?.path && (all || rels.includes(open.path)) && !this.cardOpen && !this.visual) await openFile(this, open.path, cx, { source: open.source, keep: true });
     cx.notify();
   }
 
@@ -256,7 +326,7 @@ class Session {
     this.cursor = 0;
     setShared(MODES, { ...(shared(MODES) ?? {}), [this.space]: mode });
     const list = paneOf(this.space, "list");
-    if (list) run("pane.rename", { pane: list, name: mode === "files" ? "Files" : "Replies" });
+    if (list) run("pane.rename", { pane: list, name: paneName("list", mode) });
   }
 
   switchMode(mode, cx) {
@@ -757,11 +827,10 @@ class Session {
 
   act(action, cx) {
     const sections = this.sections();
-    const step = (n) => { const i = sections.indexOf(this.focus); this.focus = sections[(i + n + sections.length) % sections.length]; this.visual = null; };
     if (action.startsWith("section_")) { const n = Number(action.slice(8)); if (sections.includes(n)) { this.focus = n; this.visual = null; } return; }
     switch (action) {
-      case "next_section": return step(1);
-      case "prev_section": return step(-1);
+      // The list pane of replies mode: agents ⇄ replies.
+      case "toggle_list": if (this.mode === "messages" && (this.focus === 1 || this.focus === 2)) this.focus = this.focus === 1 ? 2 : 1; return;
       case "switch_mode": if (partOf(this.focus) !== "list") return; return this.switchMode(this.mode === "messages" ? "files" : "messages", cx);
       case "pick_recipient": this.picking = true; this.pickCursor = Math.max(0, this.recipients().findIndex((a) => (a?.address ?? null) === this.recipient())); return;
       case "send": return this.send(cx);
@@ -1035,27 +1104,31 @@ class Session {
     const root = v_flex().id(`redpen-${view.part}`).size_full().min_h(0).relative().bg(t.background).text_color(t.foreground)
       .track_focus(view.handle)
       .on_key_down((e, cx) => this.key(view, e, cx))
+      .on_key_up((e, cx) => this.keyUp(view, e, cx))
       .on_mouse_down("left", (_e, cx) => { if (!this.cardOpen && !this.searching && !this.finding) view.handle.focus(); this.paneFocused(view.part); cx.notify(); })
       .on_size_change((size, cx) => view.resized(size, cx));
     if (view.part === "list") {
       const list = root.child(this.modeBar(t));
       if (this.mode === "messages") {
         return list
-          .child(block("s1", t, { title: "Agents", active: this.focus === 1, body: agentsBody(this, t), onFocus: focusOn(1), grow: false, height: Math.min(260, 40 + Math.max(1, spaceAgents(this.space).length) * 30) }))
-          .child(block("s2", t, { title: "Replies", active: this.focus === 2, body: repliesBody(this, t), onFocus: focusOn(2), divided: true }));
+          .child(block("s1", t, { title: "Agents", active: this.focus === 1, extra: this.peek === "list" && this.focus === 2 ? keyCap(showKey(this.cap("toggle_list")), t) : null, body: agentsBody(this, t), onFocus: focusOn(1), grow: false, height: Math.min(260, 40 + Math.max(1, spaceAgents(this.space).length) * 30) }))
+          .child(block("s2", t, { title: "Replies", active: this.focus === 2, extra: this.peek === "list" && this.focus === 1 ? keyCap(showKey(this.cap("toggle_list")), t) : null, body: repliesBody(this, t), onFocus: focusOn(2), divided: true }))
+          .child(this.footer(t, "list"));
       }
-      return list.child(block("s1", t, { title: this.files?.name ? `Files · ${this.files.name}` : "Files", active: this.focus === 1, body: treeBody(this, t), onFocus: focusOn(1) }));
+      return list.child(block("s1", t, { title: this.files?.name ? `Files · ${this.files.name}` : "Files", active: this.focus === 1, body: treeBody(this, t), onFocus: focusOn(1) }))
+        .child(this.footer(t, "list"));
     }
     if (view.part === "notes") {
-      return root.child(block("s4", t, { title: this.notesTitle(), active: this.focus === 4, body: notesBody(this, t), onFocus: focusOn(4) }));
+      return root.child(block("s4", t, { lead: icon("pen-line", 13), title: this.notesTitle(), active: this.focus === 4, body: notesBody(this, t), onFocus: focusOn(4) }))
+        .child(this.footer(t, "notes"));
     }
     return root
       .child(this.header(t))
-      .child(block("s3", t, { title: this.docTitle(), active: this.focus === 3, extra: this.docExtra(t), body: this.docBody(t), onFocus: focusOn(3) }))
+      .child(block("s3", t, { title: this.docTitle(), active: this.focus === 3, extra: this.docExtra(t) ?? (this.peek === "doc" ? h_flex().gap(4).items_center().child(keyCap(showKey(this.cap("search")), t)).child(div().text_size(11).text_color(t.dim).child("search")) : null), body: this.docBody(t), onFocus: focusOn(3) }))
       .when(this.searching, (e) => e.child(h_flex().h(30).mx(6).mb(6).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.accent)
         .child(div().text_size(12).text_color(t.dim).child("/"))
         .child(Input.new(this.search).flex_1().text_size(12.5))))
-      .child(this.footer(t))
+      .child(this.footer(t, "doc"))
       .when(this.picking, (e) => e.child(picker(this, t)))
       .when(!!this.finding, (e) => e.child(finder(this, t, Input)))
       .when(this.help, (e) => e.child(keyCard(this, t)));
@@ -1064,7 +1137,19 @@ class Session {
   /** A key in a pane: its section first, if the keys were elsewhere. */
   key(view, e, cx) {
     this.paneFocused(view.part);
+    if (!this.help && !this.picking && !this.finding && !this.searching && !this.pending && this.map.tables.global?.get(keyOf(e)) === "help") {
+      // Held `?`: this pane shows its keys where they apply, until it's let go.
+      if (!e.is_held && this.peek !== view.part) { this.peek = view.part; cx.notify(); }
+      cx.stop_propagation?.();
+      return;
+    }
     this.onKey(e, cx);
+  }
+
+  keyUp(_view, e, cx) {
+    if (!this.peek || ["shift", "control", "alt", "platform", "function"].includes(e.key)) return;
+    this.peek = null;
+    cx.notify();
   }
 
   docTitle() {
@@ -1131,9 +1216,9 @@ class Session {
         .child(div().text_size(11.5).text_color(t.dim).child("to"))
         .child(div().text_size(12.5).child(agent ? `${agentName(agent)} · ${agent.tab_name}` : "clipboard"))
         .child(icon("chevron-down", 12))
-        .child(keyCap(showKey(this.cap("pick_recipient")), t)))
-      .child(button("copy", t, { label: "Copy", iconName: "copy", cap: showKey(this.cap("copy_feedback")), disabled: !this.notes().length && !this.overall().trim(), onClick: (cx) => this.copy(cx) }))
-      .child(button("send", t, { label: sendLabel, iconName: "send", primary: true, cap: showKey(this.cap("send")), disabled: !count && !this.confirm, onClick: (cx) => this.send(cx) }));
+        .when(this.peek === "doc", (e) => e.child(keyCap(showKey(this.cap("pick_recipient")), t))))
+      .child(button("copy", t, { label: "Copy", iconName: "copy", cap: this.peek === "doc" ? showKey(this.cap("copy_feedback")) : null, disabled: !this.notes().length && !this.overall().trim(), onClick: (cx) => this.copy(cx) }))
+      .child(button("send", t, { label: sendLabel, iconName: "send", primary: true, cap: this.peek === "doc" ? showKey(this.cap("send")) : null, disabled: !count && !this.confirm, onClick: (cx) => this.send(cx) }));
   }
 
   /** Top of the list pane: Replies | Files, as tall as the document's header. */
@@ -1144,33 +1229,51 @@ class Session {
       .on_click((_e, cx) => { this.switchMode(mode, cx); cx.notify(); })
       .child(label);
     return h_flex().h(40).px(10).gap(8).items_center().flex_none().border_b_1().border_color(t.border).bg(t.chrome)
+      .child(div().text_color(t.ansi1).child(icon("pen-line", 15)))
       .child(h_flex().gap(2).p(2).rounded(6).bg(t.surface)
         .child(tab("messages", "Replies"))
         .child(tab("files", "Files")))
-      .child(keyCap(showKey(this.cap("switch_mode")), t));
+      .when(this.peek === "list", (e) => e.child(keyCap(showKey(this.cap("switch_mode")), t)));
   }
 
-  footer(t) {
-    const files = this.mode === "files";
-    const chips = this.visual
-      ? (this.visual.lines ? ["sel_down", "sel_comment", "sel_approve", "sel_strike", "sel_copy", "sel_cancel"] : ["sel_word", "sel_line_end", "sel_comment", "sel_approve", "sel_strike", "sel_copy", "sel_cancel"])
-      : this.focus === 3 ? ["doc_down", "comment", "approve", "strike", "visual", "search", ...(files ? ["file_note", "find_file"] : []), "next_section", "send", "help"]
-      : this.focus === 4 ? ["note_down", "note_open", "note_edit", "note_delete", "overall_note", ...(files ? ["new_round"] : []), "next_section", "send", "help"]
-      : files ? ["down", "expand", "collapse", "find_file", "hidden", "switch_mode", "next_section", "send", "help"]
-      : ["down", "open", this.focus === 1 ? "section_2" : "section_1", "switch_mode", "next_section", "reload", "pick_recipient", "send", "help"];
+  /**
+   * A pane's bottom row: the keys of that pane, shown only while it has them
+   * (with a pending key sequence and Redpen's messages); empty otherwise.
+   */
+  footer(t, part) {
+    const row = h_flex().min_h(28).px(10).py(4).gap_x(12).gap_y(4).flex_wrap().items_center().flex_none().border_t_1().border_color(t.border).bg(t.chrome);
+    const hint = h_flex().gap(4).items_center().child(keyCap(showKey(this.cap("help")), t)).child(div().text_size(11).text_color(t.dim).child("hold for keys"));
+    const active = partOf(this.focus) === part;
     const colors = { error: t.blocked, warning: t.ansi3, success: t.ansi2, info: t.muted };
-    return h_flex().h(28).px(10).gap(12).items_center().flex_none().border_t_1().border_color(t.border).bg(t.chrome)
-      .children(chips.map((a) => h_flex().gap(4).items_center()
-        .child(keyCap(showKey(this.cap(a)), t))
-        .child(div().text_size(11).text_color(t.dim).child(this.labelOf(a)))))
-      .child(div().flex_1())
-      .when(!!this.pending, (e) => e.child(keyCap(this.pending, t)))
-      .when(!!this.flash, (e) => e.child(div().max_w(560).truncate().text_size(11.5).text_color(colors[this.flash.level] ?? t.muted).child(this.flash.text)));
+    const messages = (e) => e
+      .when(active && !!this.pending, (e) => e.child(keyCap(this.pending, t)))
+      .when(active && !!this.flash, (e) => e.child(div().max_w(560).truncate().text_size(11.5).text_color(colors[this.flash.level] ?? t.muted).child(this.flash.text)));
+    // While selecting, the selection's keys always show (in the title row too).
+    if (!active) return row; // inactive panes: an empty row
+    if (this.peek !== part && !(part === "doc" && this.visual)) return messages(row.child(hint));
+    const files = this.mode === "files";
+    // A pair [up, down] shows as "↑ k ↓ j".
+    const chips = part === "doc"
+      ? (this.visual
+        ? (this.visual.lines ? ["sel_down", "sel_comment", "sel_approve", "sel_strike", "sel_copy", "sel_cancel"] : ["sel_word", "sel_line_end", "sel_comment", "sel_approve", "sel_strike", "sel_copy", "sel_cancel"])
+        : [["doc_up", "doc_down"], "comment", "approve", "strike", "visual", "search", ...(files ? ["file_note", "find_file"] : [])])
+      : part === "notes" ? [["note_up", "note_down"], "note_open", "note_edit", "note_delete", "overall_note", ...(files ? ["new_round"] : [])]
+      : files ? [["up", "down"], "expand", "collapse", "find_file", "hidden", "switch_mode"]
+      : [["up", "down"], "open", "toggle_list", "switch_mode"];
+    return messages(row
+      .children(chips.map((a) => Array.isArray(a)
+        ? h_flex().gap(4).items_center()
+          .child(div().text_size(11).text_color(t.dim).child("↑")).child(keyCap(showKey(this.cap(a[0])), t))
+          .child(div().pl(2).text_size(11).text_color(t.dim).child("↓")).child(keyCap(showKey(this.cap(a[1])), t))
+        : h_flex().gap(4).items_center()
+          .child(keyCap(showKey(this.cap(a)), t))
+          .child(div().text_size(11).text_color(t.dim).child(this.labelOf(a)))))
+    );
   }
 
   labelOf(action) {
     const labels = { doc_down: "next", note_down: "next note", sel_word: "word", sel_line_end: "line end", sel_down: "extend", expand: "open", find_file: "find file",
-      section_1: this.mode === "files" ? "files" : "agents", section_2: "replies", next_section: "next section" };
+      toggle_list: this.focus === 1 ? "replies" : "agents" };
     return labels[action] ?? ACTIONS[action]?.label ?? action;
   }
 }
@@ -1286,7 +1389,8 @@ export default class RedpenPane extends View {
     if (this.s.commandOwner() !== this) return;
     const rec = shared(PANES)?.[this.space];
     if (!rec?.tab || !rec.list || !rec.doc || !rec.notes) return;
-    if (PARTS.every((part) => paneOf(this.space, part))) return;
+    const named = (part) => panes().find((x) => x.pane === paneOf(this.space, part))?.name === paneName(part, this.s.mode);
+    if (PARTS.every((part) => paneOf(this.space, part) && named(part))) return;
     if (!spaces().some((s) => s.tabs.some((t) => t.id === rec.tab))) return;
     const was = focused()?.pane;
     cx.spawn(async (cx) => {
@@ -1303,6 +1407,7 @@ export default class RedpenPane extends View {
     const card = shared(CARD);
     if ((req && req.space === s.space && req.at > s.seenRequest) || (card && card.space === s.space && card.at > s.seenCard) || !s.started) s.kick();
     this.watchShown();
+    if (s.commandOwner() === this) s.noticeAgents();
     return s.renderPart(this);
   }
 }

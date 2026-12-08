@@ -1,57 +1,107 @@
 # Redpen
 
-**Mark up your agent's last reply and send the corrections back.** A mod for the
-[Herdr](https://herdr.dev) desktop app.
+**Mark up your agents' replies and your repository's files, then send the notes back.**
+A mod for the [Herdr](https://herdr.dev) desktop app.
 
 ![Redpen](preview.png)
 
-Your agent writes a long answer. You agree with most of it, but not with step 3, and
-you have a question about the last paragraph. Instead of retyping quotes into the
-prompt, press `cmd-shift-a`: the reply opens as a document, you select the passages
-and comment on them, and **Send** hands the agent all your comments as one
-numbered message.
+Your agent wrote a plan, an answer or a file. You agree with most of it, but not with
+step 3, you want step 5 gone, and you have a question about the last paragraph. Instead
+of retyping quotes into the prompt, open Redpen: select the passages, mark them, and
+**Send** hands the agent all your notes as one numbered message.
 
 ## What it does
 
-- Opens the **focused agent's last reply** as rendered Markdown (with no agent pane
-  focused, the space's agent).
-- **Select any text, write a comment, Add** (`⌘Enter`). The passage is marked in
-  red and the comment is listed on the right. Click a comment to edit it, `×` deletes it.
-- An optional **overall note** goes at the end.
-- **Send** types everything into the agent as its next message. If the agent is
-  working or blocked, Redpen asks before sending. **Copy** puts the same text on
-  the clipboard instead.
-- **Drafts are kept** until you send them, so closing the dialog loses nothing.
-- Follows your theme, light or dark. "Red" is your theme's red.
+Redpen opens as a tab of its own, one per space, with two modes:
 
-The agent receives one numbered annotation per comment:
+- **Replies** (`cmd-shift-a`): the space's agents on the left, the last 25 replies of the
+  chosen one below, the reply as a document in the middle.
+- **Files** (`cmd-alt-a`): the repository's file tree on the left (with file-type icons),
+  the file in the middle. Markdown is rendered (images included), or shown as source
+  (`o`); code is shown with syntax colours for about 200 languages.
+
+In both:
+
+- **Select text** (or press `c`, `a`, `d` on a block or line) and pick what it is:
+  **Comment**, **Looks good** or **Delete**. A small card opens beside the selection for
+  the comment. Saved notes appear right under their passage, and every note is listed on
+  the right; click one to jump to it.
+- **Note on a whole file** (`F`) and an **overall note** (`O`).
+- **Choose who gets it** (`t`): any agent in the space, or the clipboard.
+- **Send** (`S`) types the feedback into the agent as its next message. If the agent is
+  working or waiting at a question, Redpen asks first. **Copy** (`Y`) puts the same text on
+  the clipboard.
+
+Notes are kept:
+
+- **Replies:** drafts are kept per agent and reply until you send them (14 days at most).
+- **Files:** one review per repository. Sent notes stay visible, marked *sent*; `S` sends
+  only new notes, `A` sends all again. **New round** (`R`) archives the round and starts
+  with a clean document.
+
+The agent receives one numbered note per item, in reading order:
 
 ```markdown
-Feedback on your last reply:
+Redpen feedback on 2 files (in /work/api):
 
-## Annotation 1
-Comment on:
-> Raised the session TTL from 15 minutes to 24 hours
+## docs/plan.md
 
-Keep 15 minutes. Use a refresh token instead of a longer session.
+1. Note on the whole file
+Too long; cut the background section.
 
-## Overall
-Looks good otherwise.
+2. Comment (line 12):
+> Raise the session TTL to 24 hours
+
+Keep 15 minutes. Use a refresh token instead.
+
+## src/auth.ts
+
+3. Delete this (lines 40–44):
+> if (legacy) { … }
 ```
+
+### Keyboard first
+
+Everything works from the keyboard, vim style. The sections are numbered like lazygit's:
+`[1]` agents or files, `[2]` replies, `[3]` the document, `[4]` the notes. Press the digit
+to jump there, `Tab` to go round, `?` for every key.
+
+| Where | Keys |
+|---|---|
+| anywhere | `1`–`4` section · `Tab` next · `m` replies/files · `t` choose the agent · `S` send · `A` send all again · `Y` copy · `O` overall note · `R` new round · `r` reload · `cmd-p` find a file · `?` keys · `q` back to your tab |
+| lists | `j`/`k` · `gg`/`G` · `ctrl-d`/`ctrl-u` · `enter` open · `h`/`l` close/open folder · `/` find a file · `.` hidden files |
+| document | `j`/`k` block or line · `{`/`}` heading or paragraph · `/` search, `n`/`N` · `c` comment · `a` looks good · `d` delete · `F` file note · `o` rendered/source · `v` select · `V` select lines |
+| selecting | `h j k l w b e 0 $` move · `c` `a` `d` mark · `y` copy · `esc` cancel |
+| notes `[4]` | `j`/`k` · `enter` go to · `e` edit · `x` remove |
+| note card | `cmd-enter` save · `esc` cancel · `alt-1/2/3` kind |
+
+Every key can be changed in `~/.config/redpen/config.toml`:
+
+```toml
+replies = 25              # how many replies to list
+
+[keys]
+send = "ctrl-s"           # one key
+down = ["j", "down"]      # or several
+top = "g g"               # a sequence
+```
+
+Action names are in [`mods/redpen/keymap.js`](mods/redpen/keymap.js); `?` shows the keys
+in force and any mistake in the file. Herdr's own key commands also reach Redpen:
+`"mod:redpen": { "ctrl-s": "redpen.send" }` in `keys.json`, or
+`herdr-app do redpen.key:j` from a shell.
 
 ### Which agents
 
-| Agent | Where the reply comes from |
+| Agent | Replies come from |
 |---|---|
-| Claude Code | Its session transcript: the real Markdown, exactly as written |
-| Any other agent (Codex, pi, …) | The terminal's last 200 lines, shown as plain text |
-
-Works on agents on other machines too (`hc` remote machines), as long as they run
-macOS or Linux.
+| Claude Code | its session file, found exactly through the agent's process |
+| Pi | its session file: exactly with Redpen's Pi extension (`install.sh --pi`), else the newest session in the agent's folder (marked *guessed*) |
+| any other agent | the terminal's recent text, as one reply |
 
 ## Install
 
-Requires the Herdr desktop app (`herdr-app`) on macOS or Linux.
+Requires the Herdr desktop app on macOS or Linux.
 
 **Ask your Herdr agent:**
 
@@ -63,65 +113,46 @@ Requires the Herdr desktop app (`herdr-app`) on macOS or Linux.
 curl -fsSL https://raw.githubusercontent.com/ECaxala/herdr-redpen/main/install.sh | sh
 ```
 
-It copies `mods/redpen/` into your Herdr home (`$HERDR_APP_HOME`, default
-`~/.config/herdr-app`) and binds `cmd-shift-a` (`ctrl-shift-a` on Linux) if that key
-is free. keys.json is backed up first, and a key you already use is never replaced.
+It downloads the release for your machine (the mods and the `redpen` engine), copies
+`mods/redpen*` into your Herdr home (`$HERDR_APP_HOME`, default `~/.config/herdr-app`)
+and binds `cmd-shift-a` and `cmd-alt-a` (`ctrl-shift-a`, `ctrl-alt-a` on Linux) if those
+keys are free. keys.json is backed up first, and a key you already use is never replaced.
 Options go after `sh -s --`:
 
 | Option | |
 |---|---|
-| `--key <key>` | bind another key, e.g. `--key cmd-alt-r` |
+| `--key <key>` | key for replies, e.g. `--key cmd-alt-r` |
+| `--files-key <key>` | key for files |
 | `--no-key` | leave keys.json alone |
-| `--ref <tag>` | install a specific release, e.g. `--ref v0.1.0` |
-| `--uninstall` | remove the mod and its key |
-
-**Or by hand:**
-
-```sh
-git clone https://github.com/ECaxala/herdr-redpen
-cp -R herdr-redpen/mods/redpen ~/.config/herdr-app/mods/
-herdr-app check ~/.config/herdr-app/mods/redpen
-```
-
-Then add `"cmd-shift-a": "mod.open:redpen"` to the `global` section of
-`~/.config/herdr-app/keys.json` (see [keys.json](keys.json)).
-
-## Use
-
-| Key | |
-|---|---|
-| `cmd-shift-a` | open Redpen on the focused agent (or palette: "Redpen") |
-| select text | start a comment on it |
-| `⌘Enter` | add the comment; with no comment open, send |
-| `Esc` | cancel the comment; with none open, close |
+| `--pi` | also install the Pi extension (exact Pi sessions) |
+| `--ref <tag>` | install a specific release, e.g. `--ref v0.2.0` |
+| `--uninstall` | remove the mods, their keys and the Pi extension |
 
 ## Update
 
 Run the installer again, or ask your agent to update the mod.
 
-## Uninstall
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/ECaxala/herdr-redpen/main/install.sh | sh -s -- --uninstall
-```
-
-Or delete `~/.config/herdr-app/mods/redpen` and the `mod.open:redpen` key.
-
 ## Privacy
 
-Redpen makes no network calls. It runs `hc` (to read the agent's terminal and send
-your comments) and `sh` (to read the Claude Code transcript under `~/.claude` and to
-copy to the clipboard). The installer downloads only this repository.
+Redpen makes no network calls of its own; it downloads an image only when a Markdown file
+you open links to one on the web. It runs `hc` (to read agents' terminals and send your
+notes), `git` (to find a folder's repository), `sh` (to find agents' session files) and a
+clipboard tool. It reads `~/.claude/sessions` and `~/.claude/projects` (Claude Code),
+`~/.pi/agent/sessions` (Pi) and the files of the repository you open. It writes only under
+`<Herdr home>/data/redpen/` (notes, drafts, image copies); the Pi extension writes one small
+file per Pi process under `~/.local/state/redpen/pi/`.
 
 ## Development
 
 ```sh
-REDPEN_SRC=$PWD sh install.sh    # install from this checkout instead of GitHub
+REDPEN_SRC=$PWD sh install.sh          # build this checkout and install it
+cargo test && node --test test/        # engine and mod tests
 ```
 
-The mod hot-reloads when you save. `RECIPE.md` describes the whole mod for an agent
-building it from scratch.
+The mods hot-reload when the installer copies them. `RECIPE.md` describes the whole mod
+for an agent building it from scratch.
 
 ## License
 
-MIT
+MIT. File icons from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)
+(MIT), interface icons from [Lucide](https://lucide.dev) (ISC); see `mods/redpen/licenses/`.

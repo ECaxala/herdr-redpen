@@ -1,140 +1,138 @@
 # Redpen
 
-A dialog over the Herdr window that shows the focused agent's last reply as a
-document. The person selects passages, writes a comment on each, and sends all the
-comments back to the agent as one numbered message, like a reviewer with a red pen.
+A tab in the Herdr window where you mark up an agent's replies or a repository's files
+and send the notes back to an agent as one numbered message, like a reviewer with a red
+pen. Everything works with the mouse and, vim style, from the keyboard.
 
 ![Redpen](preview.png)
 
 ## What you see
 
-A 960×680 dialog (Herdr's dialog frame), background `popover`:
+One tab named "Redpen" per space, its only pane the `redpen` mod (background `background`).
 
-- **Header**, 44 px, a `border` line beneath it. From left to right: "Redpen" (14.5 px,
-  semibold); a dim 12 px line with the agent's name (pane name, else program name), its
-  tab name (else space name), "· terminal text" when the reply came from the screen,
-  and "· N comments"; a **Reload** button; a dim 11 px hint "⌘Enter add / send · Esc".
-- **The reply**, on the left, filling the rest. Background `background`, padding 22×16,
-  13.5 px text, scrolls vertically. It is rendered Markdown (headings, lists, code
-  blocks) and selectable. Commented passages are tinted with the theme's red, `ansi1`
-  at alpha `33`. The passage being commented on is the same red at alpha `66`.
-- **The side column**, 320 px, on the right, background `chrome`, with a `border` line
-  on its left:
-  - Scrolling list, padding 10, gap 8. When there's nothing yet: "Select text in the
-    reply to comment on it." (12 px, dim).
-  - **Comment box** while commenting: a card with a 1 px `ansi1` border, radius 9,
-    background `surface`. It holds "Comment on" (or "Edit comment N on", 11 px, dim),
-    the quote (12 px, muted, max 72 px high), a 3-row textarea, and Cancel / Add
-    (Save when editing).
-  - **Comments**, in reading order. Each card has radius 8 and background `surface`
-    (`selected` while being edited, `hover` on hover). It shows the number in `ansi1`
-    semibold, the quote on one truncated line (dim, 11.5 px), a `×`, and the comment
-    beneath (12.5 px).
-  - Bottom section, `border` line above: a 3-row "Overall note (optional)…"
-    textarea, a red warning line "<agent> is busy. Send anyway?" when it applies,
-    then **Copy** (outlined) and **Send** (filled `solid` / `solid_foreground`).
-    Both are disabled (opacity 0.45) when there are no comments and no note.
-- Buttons are 28 px high with 12 px horizontal padding, radius 7, and 12.5 px text.
-- Messages in place of the reply: "No agent here. Focus an agent's pane and open this
-  again.", "Reading the last reply…", or the load error in `blocked` color.
+- **Header**, 40 px, background `chrome`, a `border` line beneath. Left to right: a pen icon
+  in `ansi1` and "Redpen" (13.5 px, semibold); a segmented switch **Replies | Files** on
+  `surface` (the shown one `selected`) with the key cap `m`; in files mode the open file's
+  icon and path (12 px, `muted`); a spacer; the **recipient** button ("to Claude Code · 1 ⌄"
+  with key cap `t`, 26 px, 1 px `input` border, `accent` while the picker is open); **Copy**
+  (outlined, copy icon, cap `Y`); **Send N** (filled `solid`/`solid_foreground`, send icon,
+  cap `S`; "Send N new" in files mode, "Send anyway" after a refusal). Disabled at opacity 0.45.
+- **Body**, 6 px padding and gaps, four sections. Each section has a 1 px border (`accent`
+  while it has the keys, else `border`), radius 6, and a 26 px title row: `[n]` (11 px,
+  semibold, `accent` or `dim`) and the title (12 px semibold).
+  - Replies mode, left column 300 px: **[1] Agents** (height 40 + 30 per agent, at most
+    260): status dot, agent name, tab name. **[2] Replies**: per reply the time (11 px,
+    `dim`), "re: <prompt>" (11 px, `dim`, truncated), the reply's first line (12.5 px), and
+    the number of draft notes in `ansi1`. A grey line says when the session was guessed or
+    the terminal text is shown.
+  - Files mode, left column 300 px: **[1] Files · <repo>**: a virtual list, 24 px rows,
+    indented 14 px per level: chevron for folders, a 14 px full-colour file-type icon
+    (Material Icon Theme), the name, the number of notes in `ansi1`. The open file's row is
+    `selected`, the cursor row `hover`.
+  - **[3] Document** (title "Reply · 8 Dec, 10:11" or "docs/plan.md · rendered/source/<language>"):
+    - Markdown (replies, `.md` files): one selectable text view per block (heading,
+      paragraph, list item, code block, quote, table, rule), reading column at most 980 px,
+      13.5 px text, padding 20×14. A 3 px bar left of each block: `accent` on the cursor
+      block, else the colour of a whole-block note. Image paragraphs show the picture.
+      Notes tint their passage: comment `ansi1`, looks good `ansi2` (alpha `38`), delete
+      `dim` (alpha `40`); a whole-block delete fades the block to 0.55. Saved notes sit
+      under their block as cards (kind icon, text, `×`), tinted with the kind's colour.
+    - Code (and Markdown source): a virtual list of 20 px lines in the terminal font:
+      right-aligned line numbers (`dim`, the cursor line's `foreground`), the line in token
+      colours mapped to the theme (keyword `ansi5`, string `ansi2`, comment `dim`, function
+      `ansi4`, type `ansi6`, number and constant `ansi3`, tag `ansi1`, punctuation and
+      operators `muted`). Noted lines are tinted, the selection `accent` alpha `40`, the
+      cursor line `accent` alpha `1c`; each note is a 44 px row under its last line.
+    - Images: the picture; binary or very large files: a note that only a file note is possible.
+    - While selecting, the title row shows "lines 4–6" (or "selection") and clickable chips
+      `c comment · a looks good · d delete · esc cancel`.
+  - **[4] Notes · N · round R**, 300 px: one card per note in reading order (files: by
+    path): number and icon in the kind's colour, where it is ("docs/plan.md · line 12"),
+    the quote (one line, `muted`), the text; "sent" in `dim`; "place not found" when its
+    text is gone. Below: the overall note card.
+- **Footer**, 28 px, `chrome`: key caps with labels for the section that has the keys, a
+  pending key sequence, and messages (success `ansi2`, warning `ansi3`, error `blocked`).
+- **Over the tab:** the recipient picker (360 px panel, top right), the key card (`?`, all
+  actions by scope with their keys), the file finder (560 px panel near the top: a field and
+  up to 40 matches with icon, name and folder), the search field under the document.
+- **Note card** (mod `redpen-card`): a 380×230 popup beside a mouse selection (a dialog for
+  keyboard actions): kind icon and quote, the switch Comment / Looks good / Delete, a
+  4-row text area, Cancel (`esc`) and Add/Save (`⌘ enter`). File and overall notes have no switch.
 
 ## How it behaves
 
-- Opens with `mod.open {name: "redpen"}`: the suggested key `cmd-shift-a`, or the
-  palette entry "Redpen: comment on the agent's last reply".
-- **Target agent:** the agent in the focused terminal, else the space's focused agent,
-  else the space's first agent. It is fixed when the dialog opens.
-- **Agent status** matters only when sending. If the agent is `working` or `blocked`,
-  the first Send shows the warning and the button becomes "Send anyway", and the
-  second sends with `--force`. `idle` and `done` send at once.
-- **Selecting text** in the reply (when the selection settles) opens the comment box
-  with that quote and focuses its textarea. A selection that clears, for example when
-  clicking into the textarea, keeps the box open.
-- **Add** (or `⌘Enter`/`ctrl-Enter`) stores the comment, sorted by position in the
-  reply. Comments without a position (selection not mapped to the source) go last.
-  Clicking a comment reopens it for editing; `×` deletes it.
-- **Esc** cancels the open comment; with none open, it closes the dialog.
-  `⌘Enter` with no comment open sends.
-- **Send** types the message into the agent (paste plus Enter), shows a success toast
-  "Sent to <agent>" and closes. Failures show an error toast and keep everything.
-- **Copy** puts the message on the clipboard and shows a toast.
-- **Drafts:** comments and the note are saved in `localStorage` under
-  `draft:<agent address>` with a hash of the reply. They come back when the same reply
-  is opened again and are dropped on Send. Reload re-reads the reply. If the reply
-  changed, the old draft no longer applies.
-- **Message format:**
-  `Feedback on your last reply:`, then for each comment
-  `## Annotation N` / `Comment on:` / the quote with `> ` on every line / a blank line /
-  the comment, then `## Overall` with the note if there is one. Sections are separated
-  by blank lines.
+- `cmd-shift-a` (replies) and `cmd-alt-a` (files) run the launcher mods. From another tab:
+  remember that tab, ask the space's Redpen tab for the mode, select it (or create it at
+  the end) and give it the keyboard. Pressed in the Redpen tab showing that mode: back to the
+  remembered tab; showing the other mode: switch. `q` also goes back.
+- Replies mode: the agent of the pane the key was pressed in is chosen (else the first),
+  its newest reply opens, the document has the keys. Moving in [1] or [2] opens what the
+  cursor is on. Replies are kept for 15 s; `r` reads again.
+- Files mode: the review root is the git top level of the pane's folder (else the folder);
+  the folder you were in is expanded and selected. The last file of the review opens, else
+  the README. Moving onto a file in [1] opens it.
+- Agent status counts when sending: `working` or `blocked` → refused with a warning, the
+  next Send forces. A gone terminal, no agent or feedback over 100 KB → copied instead.
+- Notes: mouse selection → card beside it. Keyboard: `c`/`a`/`d` on the cursor block or
+  line, or `v`/`V` then motions, then `c`/`a`/`d`. "Looks good" and "Delete" save at once;
+  a comment needs text. Clicking a saved note edits it; `×` or `x` removes it.
+- Replies: notes are a draft per agent session and reply, dropped when sent. Files: one
+  review per root with numbered rounds; Send sends notes not sent yet and marks them sent,
+  `A` sends all; `R` archives the round (asks again when notes are unsent).
+- Opening a changed file finds each note again by its quote; not found → "place not found".
+- Keys come from defaults with `~/.config/redpen/config.toml` `[keys]` on top; sequences
+  (`g g`) wait for their next key; problems show in the footer and the key card.
 
 ## Built from
 
-- `mods/redpen/mod.json`: `place: "none"`, `overlay: {kind: "dialog", width: 960,
-  height: 680}`, `version`, `homepage` (the installer uses this to recognise its own
-  folder), and one `palette` entry running `mod.open`.
-- `mods/redpen/main.js`: the view. It uses `gpui-kit` `div` and `gpui-base` `v_flex`,
-  `h_flex`, `TextView.markdown(...).selectable(true).on_selection_change(...)`,
-  `.highlight_range(start, end, color)` once per comment, and
-  `TextareaState`/`Textarea`. From `herdr` it uses `agents`, `focused`, `hc`, `exec`,
-  `notify`, `props`, `closeOverlay`, `theme` and `checking` (skip loading during
-  `herdr-app check`).
-- `mods/redpen/reply.js`: finds the reply.
-  1. `hc get <address> --json`: if `status.app` is `claude-code`, take `foreground.pid`.
-  2. `sh -c 'cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions/<pid>.json"'` gives
-     `sessionId`.
-  3. `tail -n 1500 ~/.claude/projects/*/<sessionId>.jsonl`. Walk the entries
-     backwards, skipping `isSidechain`. Collect the `text` blocks of `assistant`
-     entries, stopping at an assistant entry with a `tool_use` or at a user prompt
-     (string content, or a `text` block rather than a `tool_result`), once some text
-     has been collected.
-  4. Otherwise, or if that fails: `hc read <address> --lines 200`, wrapped in a
-     ```` ```text ```` fence (with backtick runs in the text defused).
-  An address `machine/tN` runs these `exec` calls with `on: machine`.
-- Send: `hc send [--force] -- <address> <message>`.
-- Copy: `sh -c` piping into the first of `pbcopy`, `wl-copy`, `xclip -selection
-  clipboard`, or `xsel -ib`.
-- `install.sh`:
-  1. Downloads `codeload.github.com/ECaxala/herdr-redpen/tar.gz/<ref>`.
-  2. Replaces `mods/redpen` only if it is Redpen, judged by the `homepage` in its
-     mod.json.
-  3. Adds the key to `keys.json` `global` with python3, only when no section binds it,
-     after a timestamped backup.
-  4. Runs `herdr-app check`.
-  It also has `--uninstall`, which removes the folder and its own binding only, and
-  `REDPEN_SRC` for a local checkout.
+- `mods/redpen/` (view, `focusable: true`, two palette entries), `mods/redpen-messages/` and
+  `mods/redpen-files/` (2×2 frameless window launchers that link `launch.js`),
+  `mods/redpen-card/` (the note popup, links `ui.js`). The installer copies with links
+  followed.
+- `main.js` state and keys; `messages.js` [1]/[2] of replies; `files.js` tree, finder,
+  review load/save, re-anchoring; `doc.js` Markdown blocks and note cards; `code.js` the
+  code list; `notes.js` [4], picker, key card; `keymap.js` actions, defaults, sequences;
+  `cursor.js` keyboard selection over a block's visible text; `feedback.js` the message;
+  `engine.js` runs the engine; `ui.js` sections, buttons, icons.
+- Shared state: `redpen.tabs`, `redpen.origins`, `redpen.request`, `redpen.modes`,
+  `redpen.recipients`, `redpen.card` (the card's answer).
+- The engine `mods/redpen/bin/redpen` (Rust): `redpen json <op>` prints one JSON object,
+  `{error}` and exit 1 on failure. Ops: `replies`, `send`, `copy`, `config`, `draft-*`,
+  `root`, `tree`, `find`, `file`, `review-*`, `blocks`, `version`. It uses pulldown-cmark
+  (blocks with UTF-16 offsets and visible-text spans), syntect with two-face grammars
+  (token classes), ignore (gitignore-aware listing). `hc get` gives the agent's app, pid
+  and folder; Claude Code: `~/.claude/sessions/<pid>.json` → `projects/*/<id>.jsonl`; Pi:
+  `~/.local/state/redpen/pi/<pid>.json` (from `pi/redpen-pi.ts`) → the session file, else
+  the newest in `~/.pi/agent/sessions/--<folder>--/`. A reply is the text after a turn's
+  last tool call, on the active branch.
+- Data: `<home>/data/redpen/drafts/`, `reviews/`, `img/` (copies `image()` can read).
 
 ## Watch out
 
-- Herdr's UI font has no `↩` glyph (it drew as "P"), so the buttons use plain words
-  and the shortcut lives in the header hint.
-- The highlight needs `selection.range`. Selections that don't map to the Markdown
-  source still get a comment, but no highlight and no position.
-- `TextView` is inside a plain `overflow_y_scrollbar` div, not a virtual list, so the
-  textareas beside it work and the whole reply is laid out at once. That's fine for a
-  reply, but it would be slow for huge documents.
-- Claude Code splits one message into several transcript entries (one per content
-  block). Collect text across entries, not per entry.
-- Reading a Claude Code session depends on `~/.claude/sessions/<pid>.json` existing,
-  which recent Claude Code versions write. Older ones fall back to the screen text.
-- The "last reply" is the text after the agent's last tool call in the latest turn.
-  Commentary between tool calls is left out on purpose.
-- Windows: `exec("sh")` isn't available, so only macOS, Linux and WSL work.
-- Writing a key into `keys.json` makes the person's keys file their own (Herdr stops
-  upgrading an untouched default file). The installer says the file was backed up.
+- `image()` reads only from the app home; Markdown text views don't draw images: image
+  paragraphs are blocks of their own drawn with `image()` from copies.
+- Inputs can't live in virtual list rows, so the note card is a popup, and code notes are
+  display rows. Virtual list rows have no handlers: a parent `on_mouse_down` records the
+  last press (position, shift) for `on_item_click`.
+- `cx` can't be used in `render`; a waker task handles launcher requests and card answers
+  that render notices in shared state.
+- `exec` gives the engine no stdin and no PATH: text goes as one argument after `--`, and
+  the installer records where `hc` is in `mods/redpen/config.json`.
+- `herdr-app check` runs `init`: launchers return early when `checking()`.
+- Esc on the card is handled by Herdr (closes the popup); the card answers "cancel" in `close()`.
+- Pi has no pid→session link without the extension; the folder's newest session is a guess.
 
 ## Done when
 
-- `herdr-app check mods/redpen` passes.
-- With a Claude Code agent focused, `cmd-shift-a` shows its last reply as rendered
-  Markdown, matching the final text of its last answer (not earlier commentary).
-- With a plain shell or non-Claude agent focused, the dialog shows the terminal's
-  recent text with "· terminal text" in the header.
-- Selecting a passage opens the comment box with that quote. Add tints the passage
-  red and lists the comment. Clicking the comment edits it, and `×` removes it.
-- Closing and reopening on the same reply restores the comments.
-- Send on an idle agent submits the numbered message in that agent's prompt and
-  closes the dialog. On a working agent, it asks first.
-- Copy puts the same message on the clipboard.
-- `install.sh` run twice installs once and reports the key as already bound. With the
-  key taken, it leaves it alone. `--uninstall` removes the folder and only its own key.
+- `cargo test`, `node --test test/` and `herdr-app check` on all four mods pass.
+- `cmd-shift-a` in a Claude Code pane opens the Redpen tab with that agent's newest reply;
+  moving in [2] opens older replies; `r` reads again.
+- Selecting text opens the card beside it; Add tints the passage and shows the note under
+  its block and in [4]; `a` and `d` on a block save at once.
+- `cmd-alt-a` shows the repository tree with icons; README.md renders; a `.ts` file shows
+  coloured lines; `V j j c` comments on three lines; `F` adds a file note.
+- Send to an idle agent types the numbered feedback; a working one asks first; files mode
+  marks the notes sent and the next Send says nothing is new; `A` sends all.
+- `R` starts round 2 and clears the document; closing and reopening keeps every note.
+- `install.sh` twice reports the keys as bound and backs up nothing the second time;
+  `--uninstall` removes the mods, keys and Pi extension.

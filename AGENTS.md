@@ -1,13 +1,27 @@
 # Redpen
 
-A Herdr desktop mod (`mods/redpen/`). `RECIPE.md` is the full brief.
+A Herdr desktop mod with a Rust engine. `RECIPE.md` is the full brief; `README.md` is for people.
 
-- To add it to someone's Herdr: follow `~/.config/herdr-app/AGENTS.md` ("Layouts and
-  mods other people made"). Copy `mods/redpen/`, merge `keys.json` (ask before replacing
-  a key they already use), then `herdr-app check`. Or run `install.sh`, which does
-  the same.
-- Before adding, tell the person: it runs `hc` (reads the agent's terminal, sends text
-  to it) and `sh` (reads `~/.claude/sessions` and `~/.claude/projects`, copies to the
-  clipboard). No network.
-- When changing the mod: keep `mod.json` `version` in step with the release tag,
-  run `herdr-app check mods/redpen`, and add a CHANGELOG entry.
+- `mods/redpen/` the view (JavaScript, Herdr's mod API), `mods/redpen-messages/`,
+  `mods/redpen-files/` the key launchers, `mods/redpen-card/` the note popup. Shared files
+  are links into `mods/redpen/`; the installer and the release copy them with links followed.
+- `src/` the `redpen` engine: `redpen json <op>` (see `src/json.rs` for every op).
+- `pi/redpen-pi.ts` the optional Pi extension.
+- `test/` node tests of the mod's pure modules; `tests/fixtures/` session samples for the
+  engine's tests (synthetic, no real conversations).
+
+To add it to someone's Herdr: follow `~/.config/herdr-app/AGENTS.md` ("Layouts and mods
+other people made"), or run `install.sh` (it downloads the release with the engine for
+the machine). Before adding, tell the person: it runs `hc` (reads agents' terminals,
+sends text to them), `git`, `sh` and a clipboard tool, reads Claude Code and Pi session
+files and the repository they open, and downloads images a Markdown file links to.
+
+When changing it:
+
+- Keep `version` in step in `Cargo.toml` and every `mods/*/mod.json`; add a CHANGELOG entry.
+- `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`,
+  `node --test test/`, then `REDPEN_SRC=$PWD sh install.sh` (builds, installs, runs
+  `herdr-app check` on every mod).
+- Try it in the app; `herdr-app do redpen.key:<key>` presses keys in a shown Redpen tab,
+  `herdr-app shot` shows the window.
+- Redpen is its own product: no other annotation tool is named in code, docs or UI.

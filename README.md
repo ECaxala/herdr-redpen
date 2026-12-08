@@ -146,7 +146,7 @@ file per Pi process under `~/.local/state/redpen/pi/`.
 
 ```sh
 REDPEN_SRC=$PWD sh install.sh          # build this checkout and install it
-cargo test && node --test test/        # engine and mod tests
+cargo test && node --test test/*.test.mjs        # engine and mod tests
 ```
 
 The mods hot-reload when the installer copies them. `RECIPE.md` describes the whole mod

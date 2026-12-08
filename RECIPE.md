@@ -124,7 +124,7 @@ One tab named "Redpen" per space, its only pane the `redpen` mod (background `ba
 
 ## Done when
 
-- `cargo test`, `node --test test/` and `herdr-app check` on all four mods pass.
+- `cargo test`, `node --test test/*.test.mjs` and `herdr-app check` on all four mods pass.
 - `cmd-shift-a` in a Claude Code pane opens the Redpen tab with that agent's newest reply;
   moving in [2] opens older replies; `r` reads again.
 - Selecting text opens the card beside it; Add tints the passage and shows the note under

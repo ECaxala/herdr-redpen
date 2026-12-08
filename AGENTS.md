@@ -20,7 +20,7 @@ When changing it:
 
 - Keep `version` in step in `Cargo.toml` and every `mods/*/mod.json`; add a CHANGELOG entry.
 - `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`,
-  `node --test test/`, then `REDPEN_SRC=$PWD sh install.sh` (builds, installs, runs
+  `node --test test/*.test.mjs`, then `REDPEN_SRC=$PWD sh install.sh` (builds, installs, runs
   `herdr-app check` on every mod).
 - Try it in the app; `herdr-app do redpen.key:<key>` presses keys in a shown Redpen tab,
   `herdr-app shot` shows the window.

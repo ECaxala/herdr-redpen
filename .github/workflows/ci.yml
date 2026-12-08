@@ -32,7 +32,7 @@ jobs:
       - name: Parse the mods' JavaScript
         run: for f in mods/*/*.js; do node --check "$f"; done
       - name: Unit tests of the mods' pure functions
-        run: node --test test/
+        run: node --test test/*.test.mjs
       - name: Lint the installer
         run: shellcheck install.sh
       - name: Version is in step with Cargo.toml, CHANGELOG (and the tag)

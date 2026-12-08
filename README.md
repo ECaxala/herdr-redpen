@@ -96,7 +96,7 @@ in force and any mistake in the file. Herdr's own key commands also reach Redpen
 | Agent | Replies come from |
 |---|---|
 | Claude Code | its session file, found exactly through the agent's process |
-| Pi | its session file: exactly with Redpen's Pi extension (`install.sh --pi`), else the newest session in the agent's folder (marked *guessed*) |
+| Pi | its session file, found exactly through Redpen's Pi extension (installed with Redpen when Pi is on the machine); without it, the newest session in the agent's folder (marked *guessed*) |
 | any other agent | the terminal's recent text, as one reply |
 
 ## Install
@@ -124,9 +124,19 @@ Options go after `sh -s --`:
 | `--key <key>` | key for replies, e.g. `--key cmd-alt-r` |
 | `--files-key <key>` | key for files |
 | `--no-key` | leave keys.json alone |
-| `--pi` | also install the Pi extension (exact Pi sessions) |
+| `--no-pi` | don't install the Pi extension (see below) |
 | `--ref <tag>` | install a specific release, e.g. `--ref v0.2.0` |
 | `--uninstall` | remove the mods, their keys and the Pi extension |
+
+### The Pi extension
+
+When Pi is on your machine, the installer also copies `pi/redpen-pi.ts` to
+`~/.pi/agent/extensions/` (or `$PI_CODING_AGENT_DIR/extensions/`). Pi doesn't record which
+session file a running Pi writes; the extension does, in
+`~/.local/state/redpen/pi/<pid>.json` (process id, session file, folder, where the
+conversation is), and removes it when the session ends. It adds no tools, reads no
+conversation and makes no network calls. Run `/reload` in Pi sessions that were already
+running. Skip it with `--no-pi`; `--uninstall` removes it.
 
 ## Update
 

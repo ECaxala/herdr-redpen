@@ -15,6 +15,8 @@ other people made"), or run `install.sh` (it downloads the release with the engi
 the machine). Before adding, tell the person: it runs `hc` (reads agents' terminals,
 sends text to them), `git`, `sh` and a clipboard tool, reads Claude Code and Pi session
 files and the repository they open, and downloads images a Markdown file links to.
+When Pi is installed, the installer also adds Redpen's Pi extension to
+`~/.pi/agent/extensions/` (tell the person; `--no-pi` skips it).
 
 When changing it:
 

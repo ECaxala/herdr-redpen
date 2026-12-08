@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The installer adds the Pi extension by itself when Pi is on the machine (`--no-pi` skips it).
+
 ## 0.2.0
 
 - Redpen opens as a tab of its own, one per space, instead of a dialog.

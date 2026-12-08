@@ -9,7 +9,9 @@
 #   --key <key>          shortcut for agent replies (default: cmd-shift-a on macOS, ctrl-shift-a elsewhere)
 #   --files-key <key>    shortcut for files (default: cmd-alt-a on macOS, ctrl-alt-a elsewhere)
 #   --no-key             don't touch keys.json
-#   --pi                 also install Redpen's Pi extension (exact Pi sessions)
+#   --no-pi              don't install Redpen's Pi extension (installed by default
+#                        when Pi is on this machine: it tells Redpen which session
+#                        file each Pi process writes)
 #   --uninstall          remove the mods, the shortcuts and the Pi extension
 #
 # Run it again to update. Writes mods/redpen*/ in your Herdr home
@@ -24,7 +26,7 @@ HOME_DIR=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 PI_DIR=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
 REF=
 BIND=1
-PI=0
+PI=auto
 UNINSTALL=0
 case $(uname -s) in
   Darwin) KEY=cmd-shift-a FILES_KEY=cmd-alt-a ;;
@@ -38,6 +40,7 @@ while [ $# -gt 0 ]; do
     --files-key) FILES_KEY=${2:?--files-key needs a value}; shift ;;
     --no-key) BIND=0 ;;
     --pi) PI=1 ;;
+    --no-pi) PI=0 ;;
     --uninstall) UNINSTALL=1 ;;
     -h|--help) sed -n '2,20p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -171,10 +174,20 @@ echo "engine $("$HOME_DIR/mods/redpen/bin/redpen" --version)"
 # 0.1 opened a dialog with mod.open:redpen; 0.2 opens a tab through the launchers.
 keys sync "$KEY" redpen-messages "$FILES_KEY" redpen-files
 
+# Pi: when it is on this machine (or asked for with --pi), Redpen's extension
+# records which session file each Pi process writes, so replies are exact.
+if [ "$PI" = auto ]; then
+  if command -v pi >/dev/null 2>&1 || [ -d "$PI_DIR" ]; then PI=1; else PI=0; fi
+fi
 if [ "$PI" = 1 ]; then
+  fresh=1; [ -f "$PI_EXT" ] && fresh=0
   mkdir -p "$PI_DIR/extensions"
   cp "$SRC/pi/redpen-pi.ts" "$PI_EXT"
-  echo "pi     $PI_EXT (run /reload in running Pi sessions)"
+  if [ "$fresh" = 1 ]; then
+    echo "pi     $PI_EXT: tells Redpen which session each Pi writes (run /reload in running Pi sessions; --no-pi skips it)"
+  else
+    echo "pi     $PI_EXT updated"
+  fi
 fi
 
 if command -v herdr-app >/dev/null 2>&1; then

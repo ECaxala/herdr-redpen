@@ -1,0 +1,89 @@
+// The document: a reply (or, in files mode, a file) cut into blocks by the
+// engine, one selectable text view per block, saved notes shown under their
+// block, the keyboard cursor on one block and, in visual mode, a selection
+// inside it. Drawn into section [3].
+import { div, image } from "gpui-kit";
+import { h_flex, v_flex, TextView } from "gpui-base";
+import { alpha, icon, kindLook } from "./ui.js";
+import { visibleText } from "./cursor.js";
+import { KINDS } from "./feedback.js";
+
+export function noteColor(kind, t) {
+  if (kind === "approve") return alpha(t.ansi2, "38");
+  if (kind === "strike") return alpha(t.dim, "40");
+  return alpha(t.ansi1, "38");
+}
+
+/** Section [3]'s body: `v` is the Redpen view. */
+export function documentBody(v, t) {
+  const doc = v.doc;
+  if (!doc) return div().p(16).text_size(12.5).text_color(t.dim).child(v.docHint ?? "Nothing open.");
+  if (doc.error) return div().p(16).text_size(12.5).text_color(t.blocked).child(doc.error);
+  const notes = v.notes();
+  const fileNotes = notes.filter((n) => n.kind === "file");
+  // Direct children, so scroll_to_item(docOffset + block) reveals a block.
+  const lead = [
+    ...(doc.banner ? [div().mb(8).px(8).py(5).rounded(5).bg(alpha(t.ansi3, "1f")).text_size(11.5).text_color(t.muted).child(doc.banner)] : []),
+    ...fileNotes.map((n) => noteCard(v, t, n)),
+  ];
+  v.docOffset = lead.length;
+  return v_flex().id("doc-scroll").size_full().overflow_y_scrollbar().track_scroll(v.docScroll)
+    .px(20).py(14).gap(2).text_size(13.5)
+    .children(lead)
+    .children(doc.blocks.map((b, i) => blockView(v, t, b, i, notes.filter((n) => n.block === i && n.kind !== "file"))));
+}
+
+function blockView(v, t, b, i, notes) {
+  const cursor = v.cursor === i && v.focus === 3;
+  let body;
+  if (b.kind === "image") {
+    body = v_flex().gap(4).children(b.images.map((img, k) => {
+      const local = v.images?.[img.src];
+      return local
+        ? image(local).max_w(560).max_h(420).rounded(4)
+        : div().id(`img-${i}-${k}`).px(8).py(6).rounded(5).border_1().border_color(t.border).text_size(12).text_color(t.dim).child(`Image: ${img.alt || img.src}`);
+    }));
+  } else {
+    let view = TextView.markdown(`b-${v.docKey}-${i}`, b.md).selectable(true)
+      .on_selection_change((s, cx) => v.selected(i, s, cx));
+    for (const n of notes) if (n.start != null) view = view.highlight_range(n.start, n.end, noteColor(n.kind, t));
+    const vis = v.visual?.block === i ? v.visual : null;
+    if (vis) view = view.highlight_range(Math.min(vis.anchor, vis.head), Math.max(vis.anchor, vis.head) + 1, alpha(t.accent, "55"));
+    if (v.match?.block === i) view = view.highlight_range(v.match.start, v.match.end, alpha(t.ansi3, "66"));
+    body = view;
+  }
+  const whole = notes.filter((n) => n.start == null);
+  return v_flex().id(`blk-${i}`).relative()
+    .child(h_flex().items_start().gap(8)
+      .child(div().w(3).flex_none().self_stretch().rounded(2)
+        .bg(cursor ? t.accent : whole.length ? noteColor(whole[0].kind, t) : "#00000000"))
+      .child(div().flex_1().min_w(0).py(1)
+        .when(whole.some((n) => n.kind === "strike"), (e) => e.opacity(0.55))
+        .child(body)))
+    .children(notes.map((n) => noteCard(v, t, n)));
+}
+
+/** A saved note under its block: kind icon, text, quote for whole-file notes. */
+export function noteCard(v, t, n) {
+  const look = kindLook(n.kind, t);
+  const label = n.text?.trim() || KINDS[n.kind]?.label || "";
+  const active = v.focus === 4 && v.noteCursor === v.notes().indexOf(n);
+  return h_flex().id(`card-${n.id}`).ml(11).my(4).px(8).py(6).gap(8).items_start().rounded(6)
+    .border_1().border_color(active ? t.accent : alpha(look.color, "66")).bg(alpha(look.color, "12"))
+    .cursor_pointer().hover((s) => s.bg(alpha(look.color, "22")))
+    .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); v.editNote(n, e.position, cx); })
+    .child(div().mt(2).text_color(look.color).child(icon(look.icon, 13)))
+    .child(v_flex().flex_1().min_w(0).gap(2)
+      .when(n.kind === "file", (e) => e.child(div().text_size(10.5).text_color(t.dim).child("Note on the whole file")))
+      .child(div().text_size(12.5).text_color(n.text?.trim() ? t.foreground : t.muted).child(label))
+      .when(n.state === "sent", (e) => e.child(div().text_size(10.5).text_color(t.dim).child("sent"))))
+    .child(div().id(`del-${n.id}`).px(2).text_color(t.dim).hover((s) => s.text_color(t.foreground))
+      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); v.removeNote(n, cx); })
+      .child(icon("x", 12)));
+}
+
+/** The quote and position of a block-level note (no selection). */
+export function wholeBlock(b) {
+  const text = b.kind === "image" ? b.images.map((i) => i.alt || i.src).join(", ") : visibleText(b.md, b.spans, 0, b.md.length);
+  return { quote: text.length > 600 ? `${text.slice(0, 599)}…` : text, start: null, end: null };
+}

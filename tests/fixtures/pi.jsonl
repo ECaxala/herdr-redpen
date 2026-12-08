@@ -1,0 +1,11 @@
+{"type": "session", "version": 3, "id": "sess", "timestamp": "2026-12-08T09:00:00.000Z", "cwd": "/p"}
+{"type": "message", "id": "sys", "parentId": null, "timestamp": "2026-12-08T09:00:00.000Z", "message": {"role": "system", "content": "", "timestamp": 0}}
+{"type": "message", "id": "u1", "parentId": "sys", "timestamp": "2026-12-08T09:00:01.000Z", "message": {"role": "user", "content": "first prompt", "timestamp": 0}}
+{"type": "message", "id": "a1", "parentId": "u1", "timestamp": "2026-12-08T09:00:02.000Z", "message": {"role": "assistant", "content": [{"type": "thinking", "thinking": "x"}, {"type": "text", "text": "Checking."}, {"type": "toolCall", "id": "c1", "name": "bash", "arguments": {}}], "timestamp": 0}}
+{"type": "message", "id": "t1", "parentId": "a1", "timestamp": "2026-12-08T09:00:03.000Z", "message": {"role": "toolResult", "content": [{"type": "text", "text": "out"}], "timestamp": 0}}
+{"type": "message", "id": "a2", "parentId": "t1", "timestamp": "2026-12-08T09:00:04.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "First answer."}], "timestamp": 0}}
+{"type": "message", "id": "u2", "parentId": "a2", "timestamp": "2026-12-08T09:00:05.000Z", "message": {"role": "user", "content": [{"type": "text", "text": "prompt A"}], "timestamp": 0}}
+{"type": "message", "id": "a3", "parentId": "u2", "timestamp": "2026-12-08T09:00:06.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "Answer on branch A."}], "timestamp": 0}}
+{"type": "branch_summary", "id": "b1", "parentId": "a2", "timestamp": "2026-12-08T09:00:07.000Z", "fromId": "a3", "summary": "A"}
+{"type": "message", "id": "u3", "parentId": "b1", "timestamp": "2026-12-08T09:00:08.000Z", "message": {"role": "user", "content": "prompt B", "timestamp": 0}}
+{"type": "message", "id": "a4", "parentId": "u3", "timestamp": "2026-12-08T09:00:09.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "Answer on branch B."}], "timestamp": 0}}

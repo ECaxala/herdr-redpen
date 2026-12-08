@@ -1,0 +1,41 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-15 }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target ${{ matrix.target }}
+      - name: Bundle (the mods, the engine, the Pi extension)
+        run: |
+          name=redpen-${{ matrix.target }}
+          mkdir -p "dist/bin" "dist/mods" "dist/pi"
+          cp target/${{ matrix.target }}/release/redpen dist/bin/
+          cp -RL mods/redpen* dist/mods/
+          rm -f dist/mods/*/jsconfig.json dist/mods/*/*.d.ts
+          cp pi/redpen-pi.ts dist/pi/
+          tar -czf "$name.tar.gz" -C dist .
+          if command -v shasum >/dev/null; then shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"; else sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"; fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            redpen-*.tar.gz
+            redpen-*.tar.gz.sha256

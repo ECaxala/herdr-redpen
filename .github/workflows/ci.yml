@@ -10,44 +10,68 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  engine:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
 
+  mod:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
+      - name: Parse the mods' JavaScript
+        run: for f in mods/*/*.js; do node --check "$f"; done
+      - name: Unit tests of the mods' pure functions
+        run: node --test test/
       - name: Lint the installer
         run: shellcheck install.sh
-
-      - name: Parse the mod's JavaScript
-        run: for f in mods/redpen/*.js; do node --check "$f"; done
-
-      - name: Version is in step with CHANGELOG (and the tag)
+      - name: Version is in step with Cargo.toml, CHANGELOG (and the tag)
         run: |
           v=$(node -p 'require("./mods/redpen/mod.json").version')
+          grep -qx "version = \"$v\"" Cargo.toml || { echo "Cargo.toml version != $v"; exit 1; }
           node -e 'JSON.parse(require("fs").readFileSync("keys.json", "utf8"))'
           grep -qx "## $v" CHANGELOG.md || { echo "CHANGELOG.md has no '## $v'"; exit 1; }
           case "$GITHUB_REF" in
             refs/tags/*) [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "tag $GITHUB_REF_NAME != v$v"; exit 1; } ;;
           esac
 
+  installer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - name: Installer round trip
         run: |
-          export HERDR_APP_HOME=$(mktemp -d) REDPEN_SRC=$PWD
-          echo '{ "global": {} }' > "$HERDR_APP_HOME/keys.json"
+          export HERDR_APP_HOME=$(mktemp -d) REDPEN_SRC=$PWD PI_CODING_AGENT_DIR=$(mktemp -d)
+          echo '{ "global": { "ctrl-shift-a": "mod.open:redpen" } }' > "$HERDR_APP_HOME/keys.json"
 
-          sh install.sh --key ctrl-shift-a
-          test -f "$HERDR_APP_HOME/mods/redpen/main.js"
-          grep -q '"ctrl-shift-a": "mod.open:redpen"' "$HERDR_APP_HOME/keys.json"
+          sh install.sh --pi
+          test -x "$HERDR_APP_HOME/mods/redpen/bin/redpen"
+          "$HERDR_APP_HOME/mods/redpen/bin/redpen" json version | grep -q '"version"'
+          test -f "$HERDR_APP_HOME/mods/redpen/config.json"
+          test -f "$PI_CODING_AGENT_DIR/extensions/redpen-pi.ts"
+          grep -q '"ctrl-shift-a": "mod.open:redpen-messages"' "$HERDR_APP_HOME/keys.json"
+          grep -q '"ctrl-alt-a": "mod.open:redpen-files"' "$HERDR_APP_HOME/keys.json"
+          if grep -q '"mod.open:redpen"' "$HERDR_APP_HOME/keys.json"; then exit 1; fi
 
-          sh install.sh --key ctrl-shift-a > again.log
-          grep -q 'already opens Redpen' again.log
+          sh install.sh > again.log
+          grep -q 'ctrl-shift-a opens redpen-messages' again.log
+          if grep -q 'backed up' again.log; then exit 1; fi
 
-          sh install.sh --uninstall --key ctrl-shift-a
+          sh install.sh --uninstall
           test ! -e "$HERDR_APP_HOME/mods/redpen"
+          test ! -e "$PI_CODING_AGENT_DIR/extensions/redpen-pi.ts"
           if grep -q 'mod.open:redpen' "$HERDR_APP_HOME/keys.json"; then exit 1; fi
 
           # Someone else's mods/redpen is left alone.

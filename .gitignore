@@ -2,3 +2,4 @@
 mods/*/jsconfig.json
 mods/*/*.d.ts
 .agents/
+/target

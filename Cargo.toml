@@ -1,0 +1,36 @@
+[package]
+name = "redpen"
+version = "0.2.0"
+edition = "2024"
+description = "Engine of Redpen, a Herdr mod for marking up files and agent replies and sending the notes back to an agent."
+license = "MIT"
+repository = "https://github.com/ECaxala/herdr-redpen"
+publish = false
+
+[[bin]]
+name = "redpen"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = "0.9"
+pulldown-cmark = { version = "0.13", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"

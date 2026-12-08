@@ -1,127 +1,185 @@
 #!/bin/sh
-# Install Redpen, a Herdr desktop mod for commenting on your agent's last reply.
+# Install Redpen, a Herdr desktop mod for marking up files and agent replies
+# and sending the notes back to an agent.
 #
 #   curl -fsSL https://raw.githubusercontent.com/ECaxala/herdr-redpen/main/install.sh | sh
 #
 # Options (after `sh -s --` when piped):
-#   --ref <tag|branch>  install that release (default: main)
-#   --key <key>         shortcut to bind (default: cmd-shift-a on macOS, ctrl-shift-a elsewhere)
-#   --no-key            don't touch keys.json
-#   --uninstall         remove the mod and its shortcut
+#   --ref <tag>          install that release (default: the latest)
+#   --key <key>          shortcut for agent replies (default: cmd-shift-a on macOS, ctrl-shift-a elsewhere)
+#   --files-key <key>    shortcut for files (default: cmd-alt-a on macOS, ctrl-alt-a elsewhere)
+#   --no-key             don't touch keys.json
+#   --pi                 also install Redpen's Pi extension (exact Pi sessions)
+#   --uninstall          remove the mods, the shortcuts and the Pi extension
 #
-# Run it again to update. Writes only mods/redpen/ in your Herdr home
-# (${HERDR_APP_HOME:-~/.config/herdr-app}) and, if the shortcut is free, one
-# line in keys.json (backed up first). Never replaces another key.
+# Run it again to update. Writes mods/redpen*/ in your Herdr home
+# (${HERDR_APP_HOME:-~/.config/herdr-app}) and, if the shortcuts are free, two
+# lines in keys.json (backed up first). Never replaces another key.
+# REDPEN_SRC=<checkout> installs a local checkout (built with cargo).
 
 set -eu
 
 REPO="ECaxala/herdr-redpen"
-NAME="redpen"
 HOME_DIR=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
-REF=main
-KEY=
+PI_DIR=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
+REF=
 BIND=1
+PI=0
 UNINSTALL=0
-case $(uname -s) in Darwin) KEY=cmd-shift-a ;; *) KEY=ctrl-shift-a ;; esac
+case $(uname -s) in
+  Darwin) KEY=cmd-shift-a FILES_KEY=cmd-alt-a ;;
+  *) KEY=ctrl-shift-a FILES_KEY=ctrl-alt-a ;;
+esac
 
 while [ $# -gt 0 ]; do
   case $1 in
     --ref) REF=${2:?--ref needs a value}; shift ;;
     --key) KEY=${2:?--key needs a value}; shift ;;
+    --files-key) FILES_KEY=${2:?--files-key needs a value}; shift ;;
     --no-key) BIND=0 ;;
+    --pi) PI=1 ;;
     --uninstall) UNINSTALL=1 ;;
-    -h|--help) sed -n '2,15p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
 done
 
 [ -d "$HOME_DIR" ] || { echo "Herdr home not found: $HOME_DIR (start the Herdr app once, or set HERDR_APP_HOME)." >&2; exit 1; }
-DEST="$HOME_DIR/mods/$NAME"
 KEYS="$HOME_DIR/keys.json"
+PI_EXT="$PI_DIR/extensions/redpen-pi.ts"
 
-# keys <add|remove> <key>: edits keys.json's "global" section with python3.
-# Adds only when the key is unbound; removes only our own binding.
+# keys sync|remove [key mod]…: edits keys.json's "global" section with python3.
+# sync binds each free key to its launcher and drops Redpen's other bindings;
+# remove drops all of Redpen's. Never touches a key someone else uses.
 keys() {
   [ "$BIND" = 1 ] || return 0
-  if [ ! -f "$KEYS" ]; then
-    echo "keys   no keys.json yet; bind \"$2\": \"mod.open:$NAME\" yourself (or open Redpen from the palette)"
+  action=$1; shift
+  if [ ! -f "$KEYS" ] || ! command -v python3 >/dev/null 2>&1; then
+    [ "$action" = sync ] && echo "keys   can't edit $KEYS (missing, or no python3); bind \"$1\": \"mod.open:$2\" and \"$3\": \"mod.open:$4\" yourself"
     return 0
   fi
-  if ! command -v python3 >/dev/null 2>&1; then
-    echo "keys   python3 not found; add \"$2\": \"mod.open:$NAME\" to \"global\" in $KEYS yourself"
-    return 0
-  fi
-  python3 -I - "$KEYS" "$1" "$2" "mod.open:$NAME" <<'PY'
+  python3 -I - "$KEYS" "$action" "$@" <<'PY'
 import json, os, shutil, sys, time
-path, action, key, value = sys.argv[1:]
+path, action, *pairs = sys.argv[1:]
+want = {pairs[i]: "mod.open:" + pairs[i + 1] for i in range(0, len(pairs), 2)}
 with open(path) as f:
     data = json.load(f)
 g = data.setdefault("global", {})
-if action == "add":
+ours = lambda v: isinstance(v, str) and (v == "mod.open:redpen" or v.startswith("mod.open:redpen-"))
+notes, changed = [], False
+for k in [k for k, v in g.items() if ours(v) and want.get(k) != v]:
+    del g[k]; changed = True; notes.append(f"keys   removed {k}")
+for key, value in want.items():
     current = next((s.get(key) for s in data.values() if isinstance(s, dict) and key in s), None)
     if current == value:
-        print(f"keys   {key} already opens Redpen"); sys.exit()
-    if current is not None:
-        print(f"keys   {key} is taken ({current}); bind another with --key, or use the palette"); sys.exit()
-    g[key] = value
-    msg = f"keys   {key} opens Redpen"
-else:
-    mine = [k for k, v in g.items() if v == value]
-    if not mine:
-        sys.exit()
-    for k in mine:
-        del g[k]
-    msg = f"keys   removed {', '.join(mine)}"
-shutil.copy2(path, f"{path}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
-tmp = path + ".tmp.redpen"
-with open(tmp, "w") as f:
-    json.dump(data, f, indent=2, ensure_ascii=False)
-    f.write("\n")
-os.replace(tmp, path)
-print(msg + " (keys.json backed up)")
+        notes.append(f"keys   {key} opens {value[9:]}")
+    elif current is not None:
+        notes.append(f"keys   {key} is taken ({current}); choose another, or use the palette")
+    else:
+        g[key] = value; changed = True; notes.append(f"keys   {key} opens {value[9:]}")
+if changed:
+    shutil.copy2(path, f"{path}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
+    tmp = path + ".tmp.redpen"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, path)
+    notes.append("keys   keys.json backed up first")
+print("\n".join(notes))
 PY
 }
 
-# Only replace a folder that is Redpen: someone else's mods/redpen stays.
-ours() { [ ! -e "$DEST" ] || grep -q "\"homepage\": \"https://github.com/$REPO\"" "$DEST/mod.json" 2>/dev/null; }
+# A folder is Redpen's when its mod.json names this repo; someone else's stays.
+ours() { [ ! -e "$1" ] || grep -q "\"homepage\": \"https://github.com/$REPO\"" "$1/mod.json" 2>/dev/null; }
+
+installed_mods() { for d in "$HOME_DIR"/mods/redpen "$HOME_DIR"/mods/redpen-*; do [ -d "$d" ] && ours "$d" && echo "$d"; done; return 0; }
 
 if [ "$UNINSTALL" = 1 ]; then
-  if [ -d "$DEST" ] && ours; then rm -rf "$DEST"; echo "remove $DEST"; else echo "skip   $DEST (not installed, or not Redpen)"; fi
-  keys remove "$KEY"
+  for d in $(installed_mods); do rm -rf "$d"; echo "remove $d"; done
+  if [ -f "$PI_EXT" ] && grep -q "redpen" "$PI_EXT"; then rm -f "$PI_EXT"; echo "remove $PI_EXT"; fi
+  keys remove
   exit 0
 fi
 
-ours || { echo "$DEST exists and isn't Redpen; move it aside first." >&2; exit 1; }
-
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
+
 if [ -n "${REDPEN_SRC:-}" ]; then
-  # Development: install from a local checkout instead of GitHub.
-  SRC="$REDPEN_SRC/mods/$NAME"
+  # Development: a local checkout, built here.
+  SRC=$REDPEN_SRC
+  command -v cargo >/dev/null 2>&1 || { echo "cargo not found (https://rustup.rs); needed to build $SRC" >&2; exit 1; }
+  echo "build  $SRC (cargo build --release)"
+  (cd "$SRC" && cargo build --release --quiet)
+  BIN="$SRC/target/release/redpen"
 else
-  echo "fetch  $REPO@$REF"
-  curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$REF" | tar -xz -C "$TMP"
-  SRC=$(find "$TMP" -mindepth 3 -maxdepth 3 -type d -path "*/mods/$NAME" | head -1)
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) TARGET=aarch64-apple-darwin ;;
+    Darwin-x86_64) TARGET=x86_64-apple-darwin ;;
+    Linux-x86_64) TARGET=x86_64-unknown-linux-gnu ;;
+    Linux-aarch64|Linux-arm64) TARGET=aarch64-unknown-linux-gnu ;;
+    *) echo "no Redpen build for $(uname -s) $(uname -m); build from source with REDPEN_SRC" >&2; exit 1 ;;
+  esac
+  if [ -n "$REF" ]; then URL="https://github.com/$REPO/releases/download/$REF/redpen-$TARGET.tar.gz"
+  else URL="https://github.com/$REPO/releases/latest/download/redpen-$TARGET.tar.gz"; fi
+  echo "fetch  $URL"
+  curl -fsSL "$URL" -o "$TMP/redpen.tar.gz"
+  if curl -fsSL "$URL.sha256" -o "$TMP/redpen.tar.gz.sha256" 2>/dev/null; then
+    want=$(cut -d' ' -f1 < "$TMP/redpen.tar.gz.sha256")
+    if command -v shasum >/dev/null 2>&1; then got=$(shasum -a 256 "$TMP/redpen.tar.gz" | cut -d' ' -f1)
+    else got=$(sha256sum "$TMP/redpen.tar.gz" | cut -d' ' -f1); fi
+    [ "$want" = "$got" ] || { echo "checksum mismatch for $URL" >&2; exit 1; }
+  fi
+  mkdir -p "$TMP/bundle"
+  tar -xzf "$TMP/redpen.tar.gz" -C "$TMP/bundle"
+  SRC="$TMP/bundle"
+  BIN="$TMP/bundle/bin/redpen"
 fi
-[ -n "$SRC" ] || { echo "mods/$NAME not found in $REPO@$REF" >&2; exit 1; }
+[ -x "$BIN" ] || { echo "no redpen binary at $BIN" >&2; exit 1; }
+
+for src in "$SRC"/mods/redpen*; do
+  dest="$HOME_DIR/mods/$(basename "$src")"
+  ours "$dest" || { echo "$dest exists and isn't Redpen; move it aside first." >&2; exit 1; }
+done
 
 mkdir -p "$HOME_DIR/mods"
-rm -rf "$DEST.new"
-cp -R "$SRC" "$DEST.new"
-rm -rf "$DEST"
-mv "$DEST.new" "$DEST"
-echo "copy   $DEST ($(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$DEST/mod.json"))"
+for src in "$SRC"/mods/redpen*; do
+  dest="$HOME_DIR/mods/$(basename "$src")"
+  rm -rf "$dest.new"
+  cp -RL "$src" "$dest.new"
+  if [ "$(basename "$src")" = redpen ]; then
+    mkdir -p "$dest.new/bin"
+    cp "$BIN" "$dest.new/bin/redpen"
+    chmod 755 "$dest.new/bin/redpen"
+    # The app runs the binary without a PATH: record where hc and herdr-app are.
+    hc_path=$(command -v hc 2>/dev/null || true)
+    app_path=$(command -v herdr-app 2>/dev/null || true)
+    printf '{\n  "hc": %s,\n  "herdr_app": %s\n}\n' \
+      "$( [ -n "$hc_path" ] && printf '"%s"' "$hc_path" || printf null)" \
+      "$( [ -n "$app_path" ] && printf '"%s"' "$app_path" || printf null)" > "$dest.new/config.json"
+  fi
+  rm -rf "$dest"
+  mv "$dest.new" "$dest"
+  echo "copy   $dest"
+done
+# Mods an earlier version had and this one doesn't.
+for d in $(installed_mods); do
+  [ -e "$SRC/mods/$(basename "$d")" ] || { rm -rf "$d"; echo "remove $d (no longer part of Redpen)"; }
+done
+echo "engine $("$HOME_DIR/mods/redpen/bin/redpen" --version)"
 
-keys add "$KEY"
+# 0.1 opened a dialog with mod.open:redpen; 0.2 opens a tab through the launchers.
+keys sync "$KEY" redpen-messages "$FILES_KEY" redpen-files
+
+if [ "$PI" = 1 ]; then
+  mkdir -p "$PI_DIR/extensions"
+  cp "$SRC/pi/redpen-pi.ts" "$PI_EXT"
+  echo "pi     $PI_EXT (run /reload in running Pi sessions)"
+fi
 
 if command -v herdr-app >/dev/null 2>&1; then
-  herdr-app check "$DEST"
+  for d in $(installed_mods); do herdr-app check "$d"; done
 else
-  echo "note   herdr-app not on PATH; run: herdr-app check $DEST"
+  echo "note   herdr-app not on PATH; run: herdr-app check $HOME_DIR/mods/redpen"
 fi
-if grep -q "\"$KEY\": \"mod.open:$NAME\"" "$KEYS" 2>/dev/null; then
-  echo "Done. Focus an agent and press $KEY, or run \"Redpen\" from the command palette."
-else
-  echo "Done. Focus an agent and run \"Redpen\" from the command palette."
-fi
+echo "Done. $KEY: annotate an agent's replies · $FILES_KEY: annotate files · or \"Redpen\" in the command palette."

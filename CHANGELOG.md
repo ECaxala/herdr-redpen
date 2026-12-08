@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+- Redpen opens as a tab of its own, one per space, instead of a dialog.
+- Replies: choose any agent of the space and any of its last 25 replies (Claude Code and Pi from their sessions; other agents from the terminal text).
+- Notes can be comments, "looks good" or "delete", on a selection or a whole block, written in a card beside the selection.
+- Choose which agent gets the feedback.
+- Everything works from the keyboard, vim style, with numbered sections; keys can be changed in `~/.config/redpen/config.toml`.
+- A Rust engine (`bin/redpen`) reads sessions, keeps drafts and sends.
+- Optional Pi extension for exact Pi sessions (`install.sh --pi`).
+
 ## 0.1.0
 
 - First release: comment on the agent's last reply (Claude Code from its transcript,

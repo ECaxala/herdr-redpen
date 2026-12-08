@@ -1,10 +1,11 @@
 {
   "place": "none",
   "title": "Redpen",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "homepage": "https://github.com/ECaxala/herdr-redpen",
-  "overlay": { "kind": "dialog", "width": 960, "height": 680 },
+  "focusable": true,
   "palette": [
-    { "title": "Redpen: comment on the agent's last reply", "command": "mod.open", "args": { "name": "redpen" }, "group": "Agent", "words": "annotate comment review feedback reply markup" }
+    { "title": "Redpen: annotate an agent's replies", "command": "mod.open", "args": { "name": "redpen-messages" }, "group": "Agent", "words": "annotate comment review feedback reply markup redpen" },
+    { "title": "Redpen: annotate files", "command": "mod.open", "args": { "name": "redpen-files" }, "group": "Agent", "words": "annotate comment review feedback files plan markdown redpen" }
   ]
 }

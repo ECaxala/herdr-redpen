@@ -10,7 +10,7 @@
 // The engine (`bin/redpen`) reads, keeps notes and sends.
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle, VirtualListScrollHandle, InputState, Input } from "gpui-base";
-import { checking, focused, nextCommand, notify, openOverlay, props, run, settings, setShared, shared, spaces, theme } from "herdr";
+import { checking, focused, nextCommand, notify, openOverlay, panes, props, run, settings, setShared, shared, spaces, theme } from "herdr";
 import { engine, errorText } from "./engine.js";
 import { ACTIONS, capOf, feed, keymap, keyOf } from "./keymap.js";
 import { filesFeedback, KINDS, replyFeedback } from "./feedback.js";
@@ -88,7 +88,13 @@ export default class Redpen extends View {
     this.cardOpen = null;
     this.started = false;
     this.kick = waker(cx, (cx) => this.inbox(cx));
+    // Herdr gives a mod pane no keyboard when its tab is shown again: take it back
+    // when this pane becomes the focused one. A hidden copy isn't drawn, so a cheap
+    // timer (no redraw) notices it leave; render or the timer notices it return.
+    this.shown = false;
+    this.refocus = waker(cx, (cx) => { if (!this.cardOpen && !this.searching && !this.finding && !this.handle.is_focused()) this.takeKeyboard(cx); });
     if (checking()) return;
+    cx.timer.every(250, () => this.watchShown());
     cx.spawn(async (cx) => {
       try {
         const c = await engine("config");
@@ -175,6 +181,14 @@ export default class Redpen extends View {
         try { this.handle.focus(); } catch { /* not drawn yet */ }
       }
     });
+  }
+
+  /** Is this copy's pane the focused one? On becoming so, take the keyboard. */
+  watchShown() {
+    const f = focused();
+    const shown = !!f?.pane && f.space === this.space && panes().some((p) => p.pane === f.pane && p.mod === "redpen");
+    if (shown && !this.shown) this.refocus();
+    this.shown = shown;
   }
 
   setMode(mode) {
@@ -960,6 +974,7 @@ export default class Redpen extends View {
     const req = shared(REQUEST);
     const card = shared(CARD);
     if ((req && req.space === this.space && req.at > this.seenRequest) || (card && card.space === this.space && card.at > this.seenCard) || !this.started) this.kick();
+    this.watchShown();
     const t = theme();
     const focusOn = (n) => (cx) => { if (this.focus !== n) { this.focus = n; this.visual = null; cx.notify(); } };
     const left = this.mode === "messages"

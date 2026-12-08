@@ -48,14 +48,16 @@ export function keyCap(text, t, onSolid = false) {
 
 /** A section with its number in the title; a coloured edge while it has the keys. */
 export function section(id, t, { n, title, focused, extra, body, onFocus, grow = true, width, height }) {
+  // A soft red (Redpen's ink), quieter than the pane's own focus line around it.
+  const ink = t.ansi1 ?? t.accent;
   return v_flex().id(id).min_h(0).min_w(0).border_1().rounded(6)
-    .border_color(focused ? t.accent : t.border)
+    .border_color(focused ? alpha(ink, "73") : t.border)
     .when(grow, (e) => e.flex_1())
     .when(width != null, (e) => e.w(width).flex_none().h_full())
     .when(height != null, (e) => e.h(height).flex_none())
     .on_mouse_down("left", (_e, cx) => onFocus?.(cx))
     .child(h_flex().h(26).px(8).gap(6).items_center().flex_none().border_b_1().border_color(t.border)
-      .child(div().text_size(11).font_semibold().text_color(focused ? t.accent : t.dim).child(`[${n}]`))
+      .child(div().text_size(11).font_semibold().text_color(focused ? alpha(ink, "cc") : t.dim).child(`[${n}]`))
       .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(focused ? t.foreground : t.muted).child(title))
       .when(!!extra, (e) => e.child(extra)))
     .child(v_flex().flex_1().min_h(0).child(body));

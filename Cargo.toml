@@ -1,6 +1,6 @@
 [package]
 name = "redpen"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Engine of Redpen, a Herdr mod for marking up files and agent replies and sending the notes back to an agent."
 license = "MIT"

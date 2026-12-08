@@ -52,6 +52,8 @@ function waker(cx, work) {
 /** The pane part holding a section (1 agents/files, 2 replies, 3 document, 4 notes). */
 const partOf = (n) => (n === 3 ? "doc" : n === 4 ? "notes" : "list");
 const NO_HANDLE = { focus() {}, is_focused: () => false };
+const NO_SCROLL = { scroll_to_item() {} };
+const NO_INPUT = { value: () => "", set_value() {}, focus() {}, blur() {} };
 
 /**
  * A `cx` that also redraws the other panes: its `notify` wakes every copy of
@@ -112,15 +114,7 @@ class Session {
     this.map = keymap();
     this.configProblems = [];
     this.configPath = "~/.config/redpen/config.toml";
-    this.docScroll = ScrollHandle.new();
-    this.codeScroll = VirtualListScrollHandle.new();
-    this.treeScroll = VirtualListScrollHandle.new();
-    this.search = InputState.new({ placeholder: "Search the document…" });
-    this.search.on("submit", (_e, cx) => { this.findNext(1, cx); this.searching = false; this.handle.focus(); cx.notify(); });
     this.searching = false;
-    this.findInput = InputState.new({ placeholder: "File name…" });
-    this.findInput.on("change", (_e, cx) => this.findFiles(cx));
-    this.findInput.on("submit", (_e, cx) => this.pickFound(cx));
     this.finding = null;
     const req = shared(REQUEST);
     // A request made just before this tab opened is for it.
@@ -190,6 +184,15 @@ class Session {
     this.visual = null;
     this.redraw();
   }
+
+  // Native handles belong to the pane copy that draws them (a handle made in
+  // another copy is released when that copy closes): the document pane's
+  // scroll areas and fields, the list pane's tree.
+  get docScroll() { return this.viewOf("doc")?.docScroll ?? NO_SCROLL; }
+  get codeScroll() { return this.viewOf("doc")?.codeScroll ?? NO_SCROLL; }
+  get treeScroll() { return this.viewOf("list")?.treeScroll ?? NO_SCROLL; }
+  get search() { return this.viewOf("doc")?.search ?? NO_INPUT; }
+  get findInput() { return this.viewOf("doc")?.findInput ?? NO_INPUT; }
 
   // The open document and its review, for the mode shown.
   get doc() { return this.docs[this.mode]; }
@@ -1300,6 +1303,15 @@ export default class RedpenPane extends View {
     this.part = PARTS.includes(p.part) ? p.part : "list";
     this.handle = cx.focus_handle();
     this.s = sessionFor(this.space);
+    const s = this.s;
+    this.docScroll = ScrollHandle.new();
+    this.codeScroll = VirtualListScrollHandle.new();
+    this.treeScroll = VirtualListScrollHandle.new();
+    this.search = InputState.new({ placeholder: "Search the document…" });
+    this.search.on("submit", (_e, cx) => { s.findNext(1, cx); s.searching = false; s.handle.focus(); cx.notify(); });
+    this.findInput = InputState.new({ placeholder: "File name…" });
+    this.findInput.on("change", (_e, cx) => s.findFiles(cx));
+    this.findInput.on("submit", (_e, cx) => s.pickFound(cx));
     this.wake = waker(cx, (cx) => cx.notify());
     this.kickInbox = waker(cx, (cx) => this.s.inbox(cx));
     // Herdr gives a mod pane no keyboard when its tab is shown again: take it

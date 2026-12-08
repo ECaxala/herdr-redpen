@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - The installer adds the Pi extension by itself when Pi is on the machine (`--no-pi` skips it).
 - The Redpen tab is three Herdr panes: the list ([1]/[2]), the document ([3]) and the notes ([4]).
@@ -13,6 +13,7 @@
 - Replies | Files sits on top of the list pane (`m` works there only, and the keys stay there); section titles have no numbers; in the list
   pane `Tab` switches between agents and replies (`1`, `2` and pane cycling with `Tab` are gone).
 - The panes are named "Replies"/"Files", "Review" and "Notes", each with the red pen at the top.
+- A Redpen pane that was closed and came back scrolls and searches again (no more "this scroll handle has been released").
 - Coming back to the Redpen tab gives it the keyboard again.
 - The installer stages its copies outside `mods/`, so Herdr doesn't dock them into the layout.
 

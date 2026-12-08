@@ -128,7 +128,7 @@ Options go after `sh -s --`:
 | `--files-key <key>` | key for files |
 | `--no-key` | leave keys.json alone |
 | `--no-pi` | don't install the Pi extension (see below) |
-| `--ref <tag>` | install a specific release, e.g. `--ref v0.2.0` |
+| `--ref <tag>` | install a specific release, e.g. `--ref v0.3.0` |
 | `--uninstall` | remove the mods, their keys and the Pi extension |
 
 ### The Pi extension

@@ -3,7 +3,7 @@
 // tab for the mode, select the tab (or make it) and give it the keyboard.
 // From the Redpen tab in that mode: back to the tab you came from.
 // The launcher folders link to this file; the installer copies it.
-import { closeOverlay, focused, notify, panes, props, run, setShared, shared, spaces } from "herdr";
+import { checking, closeOverlay, focused, notify, panes, props, run, setShared, shared, spaces } from "herdr";
 
 export const TABS = "redpen.tabs"; // { space: tab }
 export const ORIGINS = "redpen.origins"; // { space: tab }
@@ -23,6 +23,7 @@ export function redpenTab(space) {
 const put = (key, space, value) => setShared(key, { ...(shared(key) ?? {}), [space]: value });
 
 export function launch(mode, cx) {
+  if (checking()) return;
   const overlay = props()?.overlay;
   cx.spawn(async (cx) => {
     try {

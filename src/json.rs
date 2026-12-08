@@ -12,6 +12,13 @@
 //!   `draft-drop --key K` → `{ok}`: drafts of reply reviews, dropped after 14 days
 //! - `copy -- TEXT` → `{copied: true}`: onto this computer's clipboard
 //! - `blocks -- MARKDOWN` → `[{kind, level?, md, start, end, line, end_line, spans, images?}]`
+//! - `root --cwd DIR` → `{root, name}`: the repository's top level, else DIR
+//! - `tree --root R [--dir REL] [--hidden]` → `{entries: [{name, path, dir, icon}]}`
+//! - `find --root R [--hidden] [--limit 50] -- QUERY` → `{files: [{path, icon}]}`
+//! - `file --root R --path REL [--source]` → `{path, name, icon, size, kind, …}` (see
+//!   [`crate::files::file`])
+//! - `review-get --root R` → `{round, archived, last}` · `review-put --root R -- JSON`
+//!   (`{round?, last?}`) · `review-new-round --root R` → the new review
 //! - `send --terminal T [--force] -- TEXT` → `{sent: true}`, or `{sent: false, why, message}`
 //!   with `why` one of `busy`, `blocked`, `gone`, `no_agent`, `too_long` (nothing typed)
 //! - `replies --terminal T [--limit 25]` → `{app, discovery: exact|folder|screen, session,
@@ -24,7 +31,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 /// Flags that take no value.
-const FLAGS: &[&str] = &["force", "hidden"];
+const FLAGS: &[&str] = &["force", "hidden", "source"];
 
 pub fn main(args: &[String]) -> ExitCode {
     let reply = match Args::parse(args).and_then(|a| run(&a)) {
@@ -47,6 +54,22 @@ fn run(a: &Args) -> Result<Value> {
         "draft-drop" => crate::store::draft_drop(a.need("key")?),
         "copy" => crate::send::copy(&a.text()?),
         "blocks" => Ok(serde_json::to_value(crate::blocks::blocks(&a.text()?))?),
+        "root" => crate::files::root(a.need("cwd")?),
+        "tree" => crate::files::tree(
+            a.need("root")?,
+            a.get("dir").unwrap_or(""),
+            a.flag("hidden"),
+        ),
+        "find" => crate::files::find(
+            a.need("root")?,
+            &a.text()?,
+            a.flag("hidden"),
+            a.number("limit", 50)?,
+        ),
+        "file" => crate::files::file(a.need("root")?, a.need("path")?, a.flag("source")),
+        "review-get" => crate::store::review_get(a.need("root")?),
+        "review-put" => crate::store::review_put(a.need("root")?, &a.text()?),
+        "review-new-round" => crate::store::review_new_round(a.need("root")?),
         "send" => crate::send::send(a.need("terminal")?, &a.text()?, a.flag("force")),
         "replies" => Ok(serde_json::to_value(crate::agents::replies(
             a.need("terminal")?,

@@ -23,9 +23,9 @@ test("file feedback groups by file, file notes first, with lines", () => {
     ] },
     { file: "src/a.rs", notes: [{ kind: "comment", quote: "fn a()", line: 10, end_line: 12, text: "Rename." }] },
     { file: "empty.md", notes: [] },
-  ]);
+  ], "", "/work/repo");
   assert.equal(text, [
-    "Redpen feedback on 2 files:",
+    "Redpen feedback on 2 files (in /work/repo):",
     "## docs/plan.md",
     "1. Note on the whole file\nToo long overall.",
     "2. Looks good (line 3):\n> Step 1",

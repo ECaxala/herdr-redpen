@@ -19,7 +19,7 @@ export function documentBody(v, t) {
   const doc = v.doc;
   if (!doc) return div().p(16).text_size(12.5).text_color(t.dim).child(v.docHint ?? "Nothing open.");
   if (doc.error) return div().p(16).text_size(12.5).text_color(t.blocked).child(doc.error);
-  const notes = v.notes();
+  const notes = v.docNotes();
   const fileNotes = notes.filter((n) => n.kind === "file");
   // Direct children, so scroll_to_item(docOffset + block) reveals a block.
   const lead = [
@@ -28,7 +28,7 @@ export function documentBody(v, t) {
   ];
   v.docOffset = lead.length;
   return v_flex().id("doc-scroll").size_full().overflow_y_scrollbar().track_scroll(v.docScroll)
-    .px(20).py(14).gap(2).text_size(13.5)
+    .px(20).py(14).gap(2).text_size(13.5).max_w(980)
     .children(lead)
     .children(doc.blocks.map((b, i) => blockView(v, t, b, i, notes.filter((n) => n.block === i && n.kind !== "file"))));
 }
@@ -38,7 +38,7 @@ function blockView(v, t, b, i, notes) {
   let body;
   if (b.kind === "image") {
     body = v_flex().gap(4).children(b.images.map((img, k) => {
-      const local = v.images?.[img.src];
+      const local = v.doc?.images?.[img.src];
       return local
         ? image(local).max_w(560).max_h(420).rounded(4)
         : div().id(`img-${i}-${k}`).px(8).py(6).rounded(5).border_1().border_color(t.border).text_size(12).text_color(t.dim).child(`Image: ${img.alt || img.src}`);
@@ -84,6 +84,7 @@ export function noteCard(v, t, n) {
 
 /** The quote and position of a block-level note (no selection). */
 export function wholeBlock(b) {
-  const text = b.kind === "image" ? b.images.map((i) => i.alt || i.src).join(", ") : visibleText(b.md, b.spans, 0, b.md.length);
+  const text = b.kind === "image" ? b.images.map((i) => i.alt || i.src).join(", ")
+    : ["table", "code", "html"].includes(b.kind) ? b.md : visibleText(b.md, b.spans, 0, b.md.length);
   return { quote: text.length > 600 ? `${text.slice(0, 599)}…` : text, start: null, end: null };
 }

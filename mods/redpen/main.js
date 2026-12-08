@@ -1,20 +1,24 @@
-// Redpen: mark up an agent's replies (and files) and send the notes back.
+// Redpen: mark up an agent's replies and a repository's files, and send the
+// notes back to an agent.
 //
 // One tab per space (launch.js opens it). Replies mode: [1] the space's
-// agents, [2] the chosen agent's replies, [3] the reply as a document,
-// [4] the notes. The digits jump between sections, Tab cycles; every action
-// has keys (keymap.js, `?` shows them, ~/.config/redpen/config.toml changes
-// them). Selecting text opens the note card (mod redpen-card) beside it.
-// The engine (`bin/redpen`) reads sessions, keeps drafts and sends.
-import { View, div } from "gpui-kit";
-import { h_flex, v_flex, ScrollHandle, InputState, Input } from "gpui-base";
-import { checking, focused, nextCommand, notify, openOverlay, props, run, setShared, shared, spaces, theme } from "herdr";
+// agents, [2] the chosen agent's replies, [3] the reply, [4] the notes.
+// Files mode: [1] the repository's tree, [3] the file, [4] the notes of the
+// review across files. The digits jump between sections, Tab cycles; every
+// action has keys (keymap.js, `?` shows them, ~/.config/redpen/config.toml
+// changes them). Selecting text opens the note card (mod redpen-card).
+// The engine (`bin/redpen`) reads, keeps notes and sends.
+import { View, div, image } from "gpui-kit";
+import { h_flex, v_flex, ScrollHandle, VirtualListScrollHandle, InputState, Input } from "gpui-base";
+import { checking, focused, nextCommand, notify, openOverlay, props, run, settings, setShared, shared, spaces, theme } from "herdr";
 import { engine, errorText } from "./engine.js";
-import { ACTIONS, feed, keymap, keyOf, capOf } from "./keymap.js";
-import { replyFeedback, KINDS } from "./feedback.js";
+import { ACTIONS, capOf, feed, keymap, keyOf } from "./keymap.js";
+import { filesFeedback, KINDS, replyFeedback } from "./feedback.js";
 import { first, move, visibleText } from "./cursor.js";
 import { documentBody, wholeBlock } from "./doc.js";
+import { codeBody, linesNote, paragraph, rowOfLine } from "./code.js";
 import { agentName, agentsBody, loadReplies, repliesBody, spaceAgents } from "./messages.js";
+import { fileIcon, finder, loadDir, openFile, openFolder, reveal, rows as treeRows, saveReview as saveFilesReview, startFolder, treeBody } from "./files.js";
 import { keyCard, notesBody, picker } from "./notes.js";
 import { button, icon, keyCap, section, showKey } from "./ui.js";
 import { MODES, ORIGINS, REQUEST } from "./launch.js";
@@ -42,15 +46,16 @@ function waker(cx, work) {
 export default class Redpen extends View {
   init(p, cx) {
     this.space = p?.space ?? props()?.space ?? focused()?.space;
-    this.mode = "messages";
+    this.mode = shared(MODES)?.[this.space] ?? "messages";
     this.focus = 3;
     this.listCursor = { 1: 0, 2: 0 };
     this.noteCursor = 0;
     this.agent = null;
     this.replies = new Map();
     this.draftCounts = new Map();
-    this.doc = null;
-    this.review = null;
+    this.docs = { messages: null, files: null };
+    this.reviews = { messages: null, files: null };
+    this.files = null;
     this.cursor = 0;
     this.visual = null;
     this.match = null;
@@ -60,14 +65,21 @@ export default class Redpen extends View {
     this.pending = "";
     this.flash = null;
     this.confirm = false;
+    this.roundConfirm = false;
     this.settings = { replies: 25 };
     this.map = keymap();
     this.configProblems = [];
     this.configPath = "~/.config/redpen/config.toml";
     this.docScroll = ScrollHandle.new();
+    this.codeScroll = VirtualListScrollHandle.new();
+    this.treeScroll = VirtualListScrollHandle.new();
     this.search = InputState.new({ placeholder: "Search the document…" });
     this.search.on("submit", (_e, cx) => { this.findNext(1, cx); this.searching = false; this.handle.focus(); cx.notify(); });
     this.searching = false;
+    this.findInput = InputState.new({ placeholder: "File name…" });
+    this.findInput.on("change", (_e, cx) => this.findFiles(cx));
+    this.findInput.on("submit", (_e, cx) => this.pickFound(cx));
+    this.finding = null;
     this.handle = cx.focus_handle();
     const req = shared(REQUEST);
     // A request made just before this tab opened is for it.
@@ -95,12 +107,21 @@ export default class Redpen extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
-        if (c === "focus") this.takeKeyboard(cx);
+        try { this.command(c, cx); } catch (e) { this.say(errorText(e), "error", cx); }
         cx.notify();
       }
     });
     this.kick();
   }
+
+  // The open document and its review, for the mode shown.
+  get doc() { return this.docs[this.mode]; }
+  set doc(d) { this.docs[this.mode] = d; }
+  get review() { return this.mode === "files" ? this.reviews.files?.round ?? null : this.reviews.messages; }
+  set review(r) { if (this.mode === "files") { if (this.reviews.files) this.reviews.files.round = r; } else this.reviews.messages = r; }
+
+  monoFont() { const s = settings(); return s.font_family || s.font || "JetBrains Mono"; }
+  uiFont() { return settings().ui_font || "Geist"; }
 
   // ---- requests from the launchers and answers from the note card ----
 
@@ -118,8 +139,11 @@ export default class Redpen extends View {
     }
     if (!this.started) {
       this.started = true;
-      const list = spaceAgents(this.space);
-      if (list.length && !this.agent) this.chooseAgent(list[0].address, cx);
+      if (this.mode === "files") await openFolder(this, startFolder(this, null), cx);
+      else {
+        const list = spaceAgents(this.space);
+        if (list.length && !this.agent) this.chooseAgent(list[0].address, cx);
+      }
     }
     cx.notify();
   }
@@ -136,6 +160,8 @@ export default class Redpen extends View {
       this.focus = 3;
     } else {
       this.focus = 1;
+      this.origin = req.terminal ?? this.origin;
+      await openFolder(this, startFolder(this, req), cx);
     }
     this.takeKeyboard(cx);
   }
@@ -145,7 +171,7 @@ export default class Redpen extends View {
     cx.spawn(async (cx) => {
       for (let i = 0; i < 8; i++) {
         await cx.sleep(120);
-        if (this.handle.is_focused() || this.cardOpen || this.searching) break;
+        if (this.handle.is_focused() || this.cardOpen || this.searching || this.finding) break;
         try { this.handle.focus(); } catch { /* not drawn yet */ }
       }
     });
@@ -156,7 +182,19 @@ export default class Redpen extends View {
     this.mode = mode;
     this.visual = null;
     this.match = null;
+    this.confirm = false;
+    this.cursor = 0;
     setShared(MODES, { ...(shared(MODES) ?? {}), [this.space]: mode });
+  }
+
+  switchMode(mode, cx) {
+    this.setMode(mode);
+    this.focus = mode === "files" ? 1 : 3;
+    if (mode === "files" && !this.files) cx.spawn(async (cx) => openFolder(this, startFolder(this, null), cx));
+    if (mode === "messages" && !this.agent) {
+      const list = spaceAgents(this.space);
+      if (list.length) this.chooseAgent(list[0].address, cx);
+    }
   }
 
   say(text, level = "info", cx) {
@@ -173,7 +211,8 @@ export default class Redpen extends View {
     cx.spawn(async (cx) => {
       const entry = await loadReplies(this, address, cx);
       const newest = entry.found?.replies?.[0];
-      if (openNewest && newest && (changed || !this.doc || this.doc.address !== address)) this.openReply(address, entry.found, newest, cx);
+      const doc = this.docs.messages;
+      if (openNewest && newest && (changed || !doc || doc.address !== address)) this.openReply(address, entry.found, newest, cx);
       this.countDrafts(address, entry.found, cx);
     });
   }
@@ -201,18 +240,20 @@ export default class Redpen extends View {
     const key = this.draftKey(address, found, reply);
     const banner = found.discovery === "folder" ? "Session guessed: the newest one in the agent's folder." :
       found.discovery === "screen" ? `The terminal's text${found.reason ? ` (${found.reason})` : ""}.` : null;
-    this.doc = { kind: "reply", address, found, reply, blocks: reply.blocks ?? [], key, banner };
-    this.docKey = key.replace(/[^a-z0-9]/gi, "").slice(-24);
-    this.review = { notes: [], overall: "" };
-    this.cursor = 0;
-    this.visual = null;
-    this.match = null;
-    this.confirm = false;
-    this.docScroll.scroll_to_item(0);
+    this.docs.messages = { kind: "reply", view: "md", address, found, reply, blocks: reply.blocks ?? [], key, banner };
+    this.reviews.messages = { notes: [], overall: "" };
+    if (this.mode === "messages") {
+      this.docKey = key.replace(/[^a-z0-9]/gi, "").slice(-24);
+      this.cursor = 0;
+      this.visual = null;
+      this.match = null;
+      this.confirm = false;
+      this.docScroll.scroll_to_item(0);
+    }
     cx.spawn(async (cx) => {
       try {
         const d = (await engine("draft-get", ["--key", key])).draft;
-        if (d && this.doc?.key === key) this.review = { notes: d.notes ?? [], overall: d.overall ?? "" };
+        if (d && this.docs.messages?.key === key) this.reviews.messages = { notes: d.notes ?? [], overall: d.overall ?? "" };
       } catch (e) { this.say(errorText(e), "error", cx); }
       cx.notify();
     });
@@ -220,9 +261,10 @@ export default class Redpen extends View {
   }
 
   saveReview(cx) {
-    const key = this.doc?.key;
+    if (this.mode === "files") { saveFilesReview(this, cx); return; }
+    const key = this.docs.messages?.key;
     if (!key) return;
-    const review = this.review;
+    const review = this.reviews.messages;
     const empty = !review.notes.length && !review.overall.trim();
     this.draftCounts.set(key, review.notes.length);
     cx.spawn(async (cx) => {
@@ -233,19 +275,117 @@ export default class Redpen extends View {
     });
   }
 
+  // ---- files mode ----
+
+  treeClick(key, cx) {
+    const list = treeRows(this);
+    const i = list.findIndex((r) => r.path === key);
+    if (i < 0) return;
+    this.files.cursor = i;
+    this.focus = 1;
+    this.treeOpen(list[i], cx, { toggle: true });
+    cx.notify();
+  }
+
+  treeOpen(row, cx, { toggle = false } = {}) {
+    if (row.broken) return;
+    if (row.dir) {
+      const f = this.files;
+      if (f.expanded.has(row.path) && toggle) f.expanded.delete(row.path);
+      else {
+        f.expanded.add(row.path);
+        if (!f.children.has(row.path)) cx.spawn(async (cx) => loadDir(this, row.path, cx));
+      }
+    } else if (this.docs.files?.path !== row.path) {
+      cx.spawn(async (cx) => openFile(this, row.path, cx));
+    }
+  }
+
+  codeClick(key, cx) {
+    if (key.startsWith("n-")) {
+      const n = this.docNotes().find((x) => `n-${x.id}` === key);
+      if (n) this.editNote(n, this.lastMouse?.position ?? null, cx);
+      return;
+    }
+    const line = Number(key.slice(2));
+    this.focus = 3;
+    if (this.lastMouse?.modifiers?.shift) this.visual = { lines: true, anchor: this.visual?.anchor ?? this.cursor, head: line };
+    else this.visual = null;
+    this.cursor = line;
+    cx.notify();
+  }
+
+  openFinder(cx) {
+    if (this.mode !== "files" || !this.files?.root) return;
+    this.finding = { query: "", results: [], cursor: 0 };
+    this.findInput.set_value("");
+    this.findInput.focus();
+    this.findFiles(cx);
+  }
+
+  closeFinder(cx) {
+    this.finding = null;
+    this.handle.focus();
+    cx.notify();
+  }
+
+  findFiles(cx) {
+    if (!this.finding) return;
+    const query = this.findInput.value();
+    const ask = (this.finding.ask = {});
+    cx.spawn(async (cx) => {
+      try {
+        const r = await engine("find", ["--root", this.files.root, "--limit", "40", ...(this.files.hidden ? ["--hidden"] : []), "--", query]);
+        if (this.finding?.ask !== ask) return;
+        this.finding.query = query;
+        this.finding.results = r.files;
+        this.finding.cursor = 0;
+      } catch (e) { this.say(errorText(e), "error", cx); }
+      cx.notify();
+    });
+  }
+
+  pickFound(cx) {
+    const hit = this.finding?.results?.[this.finding.cursor];
+    this.closeFinder(cx);
+    if (!hit) return;
+    this.focus = 3;
+    cx.spawn(async (cx) => {
+      await reveal(this, hit.path, cx);
+      await openFile(this, hit.path, cx);
+    });
+  }
+
   // ---- notes ----
 
+  /** Notes of the whole review, in reading order (files: by path). */
   notes() {
-    return [...(this.review?.notes ?? [])].sort((a, b) => (a.kind === "file" ? -1 : 0) - (b.kind === "file" ? -1 : 0) || (a.block ?? -1) - (b.block ?? -1) || (a.start ?? -1) - (b.start ?? -1));
+    const order = (a, b) => (a.kind === "file" ? -1 : 0) - (b.kind === "file" ? -1 : 0)
+      || (a.line ?? 0) - (b.line ?? 0) || (a.block ?? -1) - (b.block ?? -1) || (a.start ?? -1) - (b.start ?? -1);
+    const all = [...(this.review?.notes ?? [])];
+    if (this.mode !== "files") return all.sort(order);
+    return all.sort((a, b) => a.file.localeCompare(b.file) || order(a, b));
+  }
+
+  /** Notes on the open document. */
+  docNotes() {
+    const doc = this.doc;
+    if (this.mode !== "files") return this.notes();
+    return doc ? this.notes().filter((n) => n.file === doc.path) : [];
   }
 
   overall() { return this.review?.overall ?? ""; }
 
   noteWhere(n) {
-    if (n.kind === "file") return "Whole file";
-    const b = this.doc?.blocks?.[n.block];
     const what = KINDS[n.kind]?.label ?? "Note";
-    return this.doc?.kind === "file" && b ? `${what} · line ${b.line}` : what;
+    if (this.mode !== "files") return what;
+    const lines = n.line == null ? "" : n.end_line && n.end_line !== n.line ? ` · lines ${n.line}–${n.end_line}` : ` · line ${n.line}`;
+    return `${n.file}${n.kind === "file" ? "" : lines}${n.lost ? " · place not found" : ""}`;
+  }
+
+  /** Fields every note of the open document carries. */
+  noteBase() {
+    return this.mode === "files" ? { file: this.doc.path } : {};
   }
 
   /** A selection settled in block `i`: open the card beside it. */
@@ -261,12 +401,20 @@ export default class Redpen extends View {
       const at = b.md.indexOf(s.text);
       if (at >= 0) { start = at; end = at + s.text.length; }
     }
-    this.openCard({ id: newId(), kind: "comment", block: i, start, end, quote: s.text.trim() }, s.position, cx);
+    this.openCard({ id: newId(), kind: "comment", ...this.mdNote(b, i, start, end, s.text.trim()) }, s.position, cx);
+  }
+
+  /** A note on part of a rendered block (or all of it, start null). */
+  mdNote(b, i, start, end, quote) {
+    const before = start == null ? "" : b.md.slice(0, start);
+    const line = b.line + (before.match(/\n/g)?.length ?? 0);
+    const endLine = start == null ? b.end_line : line + (b.md.slice(start, end).match(/\n/g)?.length ?? 0);
+    return { ...this.noteBase(), view: "md", block: i, start, end, quote, src: start == null ? b.md : b.md.slice(start, end), line, end_line: endLine };
   }
 
   openCard(note, at, cx) {
     this.cardOpen = note;
-    const where = note.kind === "overall" ? "Overall note" : note.kind === "file" ? "Note on the whole file" : null;
+    const where = note.kind === "overall" ? "Overall note" : note.kind === "file" ? `Note on ${note.file ?? "the file"}` : null;
     openOverlay({
       mod: "redpen-card", kind: at ? "popup" : "dialog", ...(at ? { at } : {}), width: 380, height: 230,
       props: { space: this.space, id: note.id, kind: note.kind, quote: note.quote ?? "", text: note.text ?? "", where },
@@ -277,13 +425,14 @@ export default class Redpen extends View {
   cardAnswered(card, cx) {
     const note = this.cardOpen;
     this.cardOpen = null;
-    if (card.action === "save" && this.review) {
-      if (note.kind === "overall") this.review.overall = card.text.trim();
+    const review = this.review;
+    if (card.action === "save" && review) {
+      if (note.kind === "overall") review.overall = card.text.trim();
       else {
         const saved = { ...note, kind: card.kind, text: card.text.trim(), state: "open", updated: Date.now() };
-        const i = this.review.notes.findIndex((n) => n.id === note.id);
-        if (i >= 0) this.review.notes[i] = saved;
-        else this.review.notes.push(saved);
+        const i = review.notes.findIndex((n) => n.id === note.id);
+        if (i >= 0) review.notes[i] = saved;
+        else review.notes.push(saved);
       }
       this.visual = null;
       this.saveReview(cx);
@@ -292,8 +441,9 @@ export default class Redpen extends View {
   }
 
   addQuick(kind, note, cx) {
-    if (!this.review) return;
-    this.review.notes.push({ ...note, id: newId(), kind, text: "", state: "open", updated: Date.now() });
+    const review = this.review;
+    if (!review) return;
+    review.notes.push({ ...note, id: newId(), kind, text: "", state: "open", updated: Date.now() });
     this.visual = null;
     this.saveReview(cx);
   }
@@ -302,32 +452,61 @@ export default class Redpen extends View {
 
   editOverall(at, cx) {
     if (!this.review) return;
-    this.openCard({ id: newId(), kind: "overall", text: this.review.overall }, at, cx);
+    this.openCard({ id: newId(), kind: "overall", text: this.review.overall ?? "" }, at, cx);
+  }
+
+  fileNote(cx) {
+    if (this.mode !== "files" || !this.doc) return this.say("Notes on a whole file are for file reviews.", "info", cx);
+    const have = this.docNotes().find((n) => n.kind === "file");
+    this.openCard(have ? { ...have } : { id: newId(), kind: "file", file: this.doc.path, view: "file", quote: "" }, null, cx);
   }
 
   removeNote(n, cx) {
-    if (!this.review) return;
-    this.review.notes = this.review.notes.filter((x) => x.id !== n.id);
-    this.noteCursor = Math.max(0, Math.min(this.noteCursor, this.review.notes.length - 1));
+    const review = this.review;
+    if (!review) return;
+    review.notes = review.notes.filter((x) => x.id !== n.id);
+    this.noteCursor = Math.max(0, Math.min(this.noteCursor, review.notes.length - 1));
     this.saveReview(cx);
     cx.notify();
   }
 
   goToNote(n, cx) {
-    if (n.block != null) {
+    if (this.mode === "files" && this.doc?.path !== n.file) {
+      cx.spawn(async (cx) => {
+        await reveal(this, n.file, cx);
+        await openFile(this, n.file, cx, { source: n.view === "code" && /\.(md|markdown|mdx)$/i.test(n.file) });
+        this.scrollToNote(n);
+        cx.notify();
+      });
+      return;
+    }
+    this.scrollToNote(n);
+    cx.notify();
+  }
+
+  scrollToNote(n) {
+    if (this.doc?.view === "code" && n.line != null) {
+      this.cursor = n.line - 1;
+      this.codeScroll.scroll_to_item(rowOfLine(this, this.cursor));
+    } else if (n.block != null) {
       this.cursor = n.block;
       this.docScroll.scroll_to_item((this.docOffset ?? 0) + n.block);
     }
-    cx.notify();
   }
 
   // ---- sending ----
 
-  feedbackText() {
-    if (!this.doc || !this.review) return "";
-    const notes = this.notes();
-    if (!notes.length && !this.review.overall.trim()) return "";
-    return replyFeedback(this.doc.reply, notes, this.review.overall);
+  /** What Send sends: in files mode the notes not sent yet, unless `all`. */
+  outgoing(all) {
+    const review = this.review;
+    if (!review) return { text: "", notes: [] };
+    const notes = this.notes().filter((n) => all || this.mode !== "files" || n.state !== "sent");
+    const overall = review.overall?.trim() && (all || this.mode !== "files" || review.overall_sent !== review.overall) ? review.overall : "";
+    if (!notes.length && !overall) return { text: "", notes };
+    if (this.mode !== "files") return { text: replyFeedback(this.doc?.reply, notes, overall), notes };
+    const byFile = new Map();
+    for (const n of notes) { if (!byFile.has(n.file)) byFile.set(n.file, []); byFile.get(n.file).push(n); }
+    return { text: filesFeedback([...byFile].map(([file, list]) => ({ file, notes: list })), overall, this.files?.root), notes };
   }
 
   recipients() { return [...spaceAgents(this.space), null]; }
@@ -337,7 +516,9 @@ export default class Redpen extends View {
     const list = spaceAgents(this.space);
     if (chosen === "copy") return null;
     if (chosen && list.some((a) => a.address === chosen)) return chosen;
-    if (this.mode === "messages" && this.doc?.address && list.some((a) => a.address === this.doc.address)) return this.doc.address;
+    if (this.mode === "messages" && this.docs.messages?.address && list.some((a) => a.address === this.docs.messages.address)) return this.docs.messages.address;
+    const origin = this.origin ?? (shared(REQUEST)?.space === this.space ? shared(REQUEST)?.terminal : null);
+    if (origin && list.some((a) => a.address === origin)) return origin;
     return list[0]?.address ?? null;
   }
 
@@ -350,37 +531,53 @@ export default class Redpen extends View {
     cx.notify();
   }
 
-  send(cx) {
-    const text = this.feedbackText();
-    if (!text) { this.say("No notes yet.", "info", cx); return; }
+  send(cx, { all = false } = {}) {
+    const { text, notes } = this.outgoing(all);
+    if (!text) { this.say(this.mode === "files" && this.notes().length ? "Nothing new to send (A sends all again)." : "No notes yet.", "info", cx); return; }
     const to = this.recipient();
-    if (!to) { this.copy(cx); return; }
+    if (!to) { this.copy(cx, { all }); return; }
     const force = this.confirm;
+    const mode = this.mode;
     cx.spawn(async (cx) => {
       try {
         const r = await engine("send", ["--terminal", to, ...(force ? ["--force"] : []), "--", text]);
         if (r.sent) {
           const a = spaceAgents(this.space).find((x) => x.address === to);
-          notify({ title: `Sent to ${agentName(a)}`, body: `${this.notes().length} notes`, level: "success" });
+          notify({ title: `Sent to ${agentName(a)}`, body: `${notes.length} note${notes.length === 1 ? "" : "s"}`, level: "success" });
           this.confirm = false;
-          await engine("draft-drop", ["--key", this.doc.key]).catch(() => {});
-          this.review = { notes: [], overall: "" };
-          this.draftCounts.set(this.doc.key, 0);
+          this.delivered(mode, notes, cx);
           this.say("Sent.", "success", cx);
         } else if (r.why === "busy" || r.why === "blocked") {
           this.confirm = true;
           this.say(`${r.message} Send again to send anyway.`, "warning", cx);
         } else {
-          this.say(`${r.message} Copied instead.`, "warning", cx);
           await engine("copy", ["--", text]);
+          this.say(`${r.message} Copied instead.`, "warning", cx);
         }
       } catch (e) { this.say(`Send failed: ${errorText(e)}`, "error", cx); }
       cx.notify();
     });
   }
 
-  copy(cx) {
-    const text = this.feedbackText();
+  /** After a send: a reply's draft is done; file notes are marked sent. */
+  delivered(mode, notes, cx) {
+    if (mode === "messages") {
+      const key = this.docs.messages?.key;
+      if (key) engine("draft-drop", ["--key", key]).catch(() => {});
+      this.reviews.messages = { notes: [], overall: "" };
+      if (key) this.draftCounts.set(key, 0);
+      return;
+    }
+    const round = this.reviews.files?.round;
+    if (!round) return;
+    const sent = new Set(notes.map((n) => n.id));
+    for (const n of round.notes) if (sent.has(n.id)) { n.state = "sent"; n.sent_at = Date.now(); }
+    round.overall_sent = round.overall;
+    saveFilesReview(this, cx);
+  }
+
+  copy(cx, { all = false } = {}) {
+    const { text } = this.outgoing(all || this.mode === "files");
     if (!text) { this.say("No notes yet.", "info", cx); return; }
     cx.spawn(async (cx) => {
       try { await engine("copy", ["--", text]); this.say("Feedback copied.", "success", cx); }
@@ -389,7 +586,39 @@ export default class Redpen extends View {
     });
   }
 
+  newRound(cx) {
+    if (this.mode !== "files" || !this.files?.root) return this.say("A new round is for file reviews.", "info", cx);
+    const unsent = (this.review?.notes ?? []).filter((n) => n.state !== "sent").length;
+    if (unsent && !this.roundConfirm) {
+      this.roundConfirm = true;
+      return this.say(`${unsent} note${unsent === 1 ? " is" : "s are"} not sent. ${this.cap("new_round")} again starts a new round anyway.`, "warning", cx);
+    }
+    this.roundConfirm = false;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await engine("review-new-round", ["--root", this.files.root]);
+        this.reviews.files = { round: r.round, archived: r.archived, last: this.docs.files?.path ?? null };
+        this.say(`Round ${r.round.n} started; the last one is archived.`, "success", cx);
+      } catch (e) { this.say(errorText(e), "error", cx); }
+      cx.notify();
+    });
+  }
+
   // ---- keys ----
+
+  /**
+   * Commands from keys.json or `herdr-app do redpen.<command>`: `focus`, an
+   * action name (`redpen.send`), or `key:<key>` as if the key were pressed.
+   */
+  command(c, cx) {
+    if (c === "focus") return this.takeKeyboard(cx);
+    if (c.startsWith("key:")) {
+      const key = c.slice(4);
+      const one = [...key].length === 1;
+      return this.onKey({ key, keystroke: key, key_char: one ? key : undefined, modifiers: {} }, cx);
+    }
+    if (ACTIONS[c]) return this.act(c, cx);
+  }
 
   cap(action) { return capOf(this.map, action); }
 
@@ -410,11 +639,21 @@ export default class Redpen extends View {
     const key = keyOf(e);
     if (this.help) {
       if (["escape", "?", "q"].includes(key)) { this.help = false; cx.notify(); }
-      cx.stop_propagation();
+      cx.stop_propagation?.();
+      return;
+    }
+    if (this.finding) {
+      const n = this.finding.results.length;
+      if (key === "escape") this.closeFinder(cx);
+      else if (key === "down" || key === "ctrl-n") this.finding.cursor = Math.min(n - 1, this.finding.cursor + 1);
+      else if (key === "up" || key === "ctrl-p") this.finding.cursor = Math.max(0, this.finding.cursor - 1);
+      else return;
+      cx.stop_propagation?.();
+      cx.notify();
       return;
     }
     if (this.searching) {
-      if (key === "escape") { this.searching = false; this.handle.focus(); cx.notify(); cx.stop_propagation(); }
+      if (key === "escape") { this.searching = false; this.handle.focus(); cx.notify(); cx.stop_propagation?.(); }
       return;
     }
     if (this.picking) {
@@ -423,19 +662,23 @@ export default class Redpen extends View {
       else if (key === "k" || key === "up") this.pickCursor = Math.max(0, this.pickCursor - 1);
       else if (key === "enter") this.pickRecipient(this.pickCursor, cx);
       else if (key === "escape" || key === this.cap("pick_recipient")) this.picking = false;
-      cx.stop_propagation();
+      cx.stop_propagation?.();
       cx.notify();
       return;
     }
     if (key === "escape" && !this.visual) {
-      if (this.pending || this.match || this.confirm) { this.pending = ""; this.match = null; this.confirm = false; cx.notify(); cx.stop_propagation(); }
+      if (this.pending || this.match || this.confirm || this.roundConfirm) {
+        this.pending = ""; this.match = null; this.confirm = false; this.roundConfirm = false;
+        cx.notify(); cx.stop_propagation?.();
+      }
       return;
     }
     const r = feed(this.map, this.scopes(), this.pending, key);
-    if (r.pending) { this.pending = r.pending; cx.stop_propagation(); cx.notify(); return; }
+    if (r.pending) { this.pending = r.pending; cx.stop_propagation?.(); cx.notify(); return; }
     this.pending = "";
     if (!r.action) return;
-    cx.stop_propagation();
+    cx.stop_propagation?.();
+    if (r.action !== "new_round") this.roundConfirm = false;
     this.act(r.action, cx);
     cx.notify();
   }
@@ -447,13 +690,15 @@ export default class Redpen extends View {
     switch (action) {
       case "next_section": return step(1);
       case "prev_section": return step(-1);
-      case "switch_mode": this.setMode(this.mode === "messages" ? "files" : "messages"); this.focus = this.mode === "files" ? 1 : 3; return;
+      case "switch_mode": return this.switchMode(this.mode === "messages" ? "files" : "messages", cx);
       case "pick_recipient": this.picking = true; this.pickCursor = Math.max(0, this.recipients().findIndex((a) => (a?.address ?? null) === this.recipient())); return;
       case "send": return this.send(cx);
+      case "send_all": return this.send(cx, { all: true });
       case "copy_feedback": return this.copy(cx);
       case "overall_note": return this.editOverall(null, cx);
-      case "new_round": return this.say("A new round is for file reviews.", "info", cx);
-      case "reload": if (this.agent) this.reloadAgent(cx); return;
+      case "new_round": return this.newRound(cx);
+      case "find_file": return this.openFinder(cx);
+      case "reload": return this.reload(cx);
       case "help": this.help = true; return;
       case "back": {
         const back = shared(ORIGINS)?.[this.space];
@@ -461,20 +706,74 @@ export default class Redpen extends View {
         return;
       }
     }
+    if (this.focus === 1 && this.mode === "files") return this.treeAction(action, cx);
     if (this.focus === 1 || this.focus === 2) return this.listAction(action, cx);
     if (this.focus === 4) return this.notesAction(action, cx);
-    if (this.focus === 3) return this.docAction(action, cx);
+    if (this.focus === 3) return this.doc?.view === "code" ? this.codeAction(action, cx) : this.docAction(action, cx);
   }
 
-  reloadAgent(cx) {
+  reload(cx) {
+    if (this.mode === "files") {
+      const path = this.docs.files?.path;
+      const source = this.docs.files?.source;
+      cx.spawn(async (cx) => {
+        if (this.files?.root) {
+          this.files.children = new Map();
+          await loadDir(this, "", cx);
+          for (const dir of this.files.expanded) if (dir) await loadDir(this, dir, cx);
+        }
+        if (path) await openFile(this, path, cx, { source });
+        this.say("Read again.", "info", cx);
+      });
+      return;
+    }
+    if (!this.agent) return;
     const address = this.agent;
     cx.spawn(async (cx) => {
       const entry = await loadReplies(this, address, cx, { force: true });
-      const open = this.doc?.address === address ? entry.found?.replies.find((r) => r.id === this.doc.reply.id) : null;
+      const doc = this.docs.messages;
+      const open = doc?.address === address ? entry.found?.replies.find((r) => r.id === doc.reply.id) : null;
       const target = open ?? entry.found?.replies?.[0];
       if (target) this.openReply(address, entry.found, target, cx);
       this.say("Read again.", "info", cx);
     });
+  }
+
+  treeAction(action, cx) {
+    const f = this.files;
+    if (!f?.children) return;
+    const list = treeRows(this);
+    if (!list.length) return;
+    const go = (i) => {
+      f.cursor = Math.max(0, Math.min(list.length - 1, i));
+      this.treeScroll.scroll_to_item(f.cursor);
+      const row = list[f.cursor];
+      if (!row.dir) this.treeOpen(row, cx);
+    };
+    const row = list[Math.min(f.cursor, list.length - 1)];
+    switch (action) {
+      case "down": return go(f.cursor + 1);
+      case "up": return go(f.cursor - 1);
+      case "top": return go(0);
+      case "bottom": return go(list.length - 1);
+      case "page_down": return go(f.cursor + 15);
+      case "page_up": return go(f.cursor - 15);
+      case "expand": if (row.dir) this.treeOpen(row, cx); else { this.treeOpen(row, cx); this.focus = 3; } return;
+      case "open": if (row.dir) this.treeOpen(row, cx, { toggle: true }); else { this.treeOpen(row, cx); this.focus = 3; } return;
+      case "collapse": {
+        if (row.dir && f.expanded.has(row.path)) { f.expanded.delete(row.path); return; }
+        const parent = row.path.includes("/") ? row.path.slice(0, row.path.lastIndexOf("/")) : null;
+        const at = parent == null ? -1 : list.findIndex((r) => r.path === parent);
+        if (at >= 0) go(at);
+        return;
+      }
+      case "filter": return this.openFinder(cx);
+      case "hidden":
+        f.hidden = !f.hidden;
+        f.children = new Map();
+        cx.spawn(async (cx) => { await loadDir(this, "", cx); for (const d of f.expanded) if (d) await loadDir(this, d, cx); });
+        return this.say(f.hidden ? "Showing hidden files." : "Hiding hidden files.", "info", cx);
+    }
   }
 
   listAction(action, cx) {
@@ -514,14 +813,65 @@ export default class Redpen extends View {
     }
   }
 
+  /** Actions both views share. True when handled. */
+  commonDocAction(action, cx) {
+    switch (action) {
+      case "search": this.searching = true; this.search.focus(); return true;
+      case "match_next": this.findNext(1, cx); return true;
+      case "match_prev": this.findNext(-1, cx); return true;
+      case "file_note": this.fileNote(cx); return true;
+      case "toggle_source": {
+        const doc = this.doc;
+        if (this.mode !== "files" || !doc || !/\.(md|markdown|mdx|mdc)$/i.test(doc.path)) { this.say("Rendered or source: for Markdown files.", "info", cx); return true; }
+        cx.spawn(async (cx) => openFile(this, doc.path, cx, { source: !doc.source }));
+        return true;
+      }
+    }
+    return false;
+  }
+
+  codeAction(action, cx) {
+    const doc = this.doc;
+    if (!doc?.lines?.length || this.commonDocAction(action, cx)) return;
+    const last = doc.lines.length - 1;
+    const go = (l) => {
+      this.cursor = Math.max(0, Math.min(last, l));
+      if (this.visual) this.visual.head = this.cursor;
+      this.codeScroll.scroll_to_item(rowOfLine(this, this.cursor));
+    };
+    const sel = () => (this.visual ? [this.visual.anchor, this.visual.head] : [this.cursor, this.cursor]);
+    const note = () => ({ ...this.noteBase(), ...linesNote(doc, ...sel()) });
+    switch (action) {
+      case "doc_down": case "sel_down": return go(this.cursor + 1);
+      case "doc_up": case "sel_up": return go(this.cursor - 1);
+      case "doc_top": return go(0);
+      case "doc_bottom": return go(last);
+      case "doc_page_down": return go(this.cursor + 20);
+      case "doc_page_up": return go(this.cursor - 20);
+      case "heading_next": return go(paragraph(doc, this.cursor, 1));
+      case "heading_prev": return go(paragraph(doc, this.cursor, -1));
+      case "visual": case "visual_line": this.visual = { lines: true, anchor: this.cursor, head: this.cursor }; return;
+      case "comment": case "sel_comment": return this.openCard({ id: newId(), kind: "comment", ...note() }, null, cx);
+      case "approve": case "sel_approve": return this.addQuick("approve", note(), cx);
+      case "strike": case "sel_strike": return this.addQuick("strike", note(), cx);
+      case "sel_copy": {
+        const quote = note().quote;
+        this.visual = null;
+        cx.spawn(async (cx) => { try { await engine("copy", ["--", quote]); this.say("Copied.", "success", cx); } catch (e) { this.say(errorText(e), "error", cx); } cx.notify(); });
+        return;
+      }
+      case "sel_cancel": this.visual = null; return;
+    }
+  }
+
   docAction(action, cx) {
     const blocks = this.doc?.blocks ?? [];
-    if (!blocks.length) return;
+    if (this.commonDocAction(action, cx) || !blocks.length) return;
     const go = (i) => {
       this.cursor = Math.max(0, Math.min(blocks.length - 1, i));
       this.docScroll.scroll_to_item((this.docOffset ?? 0) + this.cursor);
     };
-    const b = blocks[this.cursor];
+    const b = blocks[Math.min(this.cursor, blocks.length - 1)];
     const vis = this.visual;
     switch (action) {
       case "doc_down": return go(this.cursor + 1);
@@ -532,14 +882,9 @@ export default class Redpen extends View {
       case "doc_page_up": return go(this.cursor - 8);
       case "heading_next": { const i = blocks.findIndex((x, k) => k > this.cursor && x.kind === "heading"); if (i >= 0) go(i); return; }
       case "heading_prev": { const i = blocks.map((x, k) => (k < this.cursor && x.kind === "heading" ? k : -1)).filter((k) => k >= 0).pop(); if (i != null) go(i); return; }
-      case "search": this.searching = true; this.search.focus(); return;
-      case "match_next": return this.findNext(1, cx);
-      case "match_prev": return this.findNext(-1, cx);
-      case "comment": return this.openCard({ id: newId(), kind: "comment", block: this.cursor, ...this.matchOrBlock(b) }, null, cx);
-      case "approve": return this.addQuick("approve", { block: this.cursor, ...this.matchOrBlock(b) }, cx);
-      case "strike": return this.addQuick("strike", { block: this.cursor, ...this.matchOrBlock(b) }, cx);
-      case "file_note": return this.say("Notes on a whole file are for file reviews.", "info", cx);
-      case "toggle_source": return this.say("Source view is for file reviews.", "info", cx);
+      case "comment": return this.openCard({ id: newId(), kind: "comment", ...this.matchOrBlock(b) }, null, cx);
+      case "approve": return this.addQuick("approve", this.matchOrBlock(b), cx);
+      case "strike": return this.addQuick("strike", this.matchOrBlock(b), cx);
       case "visual": {
         if (b.kind === "image" || !b.spans.length) return;
         const at = this.match?.block === this.cursor ? this.match.start : first(b.spans);
@@ -548,8 +893,8 @@ export default class Redpen extends View {
       }
       case "visual_line": {
         if (b.kind === "image" || !b.spans.length) return;
-        const last = b.spans[b.spans.length - 1][1] - 1;
-        this.visual = { block: this.cursor, anchor: first(b.spans), head: last };
+        const end = b.spans[b.spans.length - 1][1] - 1;
+        this.visual = { block: this.cursor, anchor: first(b.spans), head: end };
         return;
       }
     }
@@ -559,7 +904,7 @@ export default class Redpen extends View {
     if (motions[action]) { vis.head = move(vb.md, vb.spans, vis.head, motions[action]); return; }
     const lo = Math.min(vis.anchor, vis.head);
     const hi = Math.max(vis.anchor, vis.head);
-    const note = { block: vis.block, start: lo, end: hi + 1, quote: visibleText(vb.md, vb.spans, lo, hi).trim() };
+    const note = this.mdNote(vb, vis.block, lo, hi + 1, visibleText(vb.md, vb.spans, lo, hi).trim());
     switch (action) {
       case "sel_comment": return this.openCard({ id: newId(), kind: "comment", ...note }, null, cx);
       case "sel_approve": return this.addQuick("approve", note, cx);
@@ -574,24 +919,27 @@ export default class Redpen extends View {
 
   /** The search match in the cursor block, else the whole block. */
   matchOrBlock(b) {
-    if (this.match?.block === this.cursor) {
+    const i = this.cursor;
+    if (this.match?.block === i) {
       const m = this.match;
       this.match = null;
-      return { start: m.start, end: m.end, quote: b.md.slice(m.start, m.end) };
+      return this.mdNote(b, i, m.start, m.end, b.md.slice(m.start, m.end));
     }
-    return wholeBlock(b);
+    const whole = wholeBlock(b);
+    return this.mdNote(b, i, null, null, whole.quote);
   }
 
   findNext(dir, cx) {
     const q = this.search.value().trim();
-    const blocks = this.doc?.blocks ?? [];
-    if (!q || !blocks.length) return;
+    const doc = this.doc;
+    if (!q || !doc) return;
     const smart = q !== q.toLowerCase();
     const norm = (s) => (smart ? s : s.toLowerCase());
     const needle = norm(q);
+    const units = doc.view === "code" ? doc.plain : (doc.blocks ?? []).map((b) => b.md);
     const hits = [];
-    blocks.forEach((b, i) => {
-      const hay = norm(b.md);
+    units.forEach((text, i) => {
+      const hay = norm(text);
       for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) hits.push({ block: i, start: at, end: at + q.length });
     });
     if (!hits.length) { this.match = null; this.say(`"${q}" isn't in the document.`, "info", cx); return; }
@@ -601,7 +949,8 @@ export default class Redpen extends View {
     const next = dir > 0 ? (hits.find(after) ?? hits[0]) : ([...hits].reverse().find(before) ?? hits[hits.length - 1]);
     this.match = next;
     this.cursor = next.block;
-    this.docScroll.scroll_to_item((this.docOffset ?? 0) + next.block);
+    if (doc.view === "code") this.codeScroll.scroll_to_item(rowOfLine(this, next.block));
+    else this.docScroll.scroll_to_item((this.docOffset ?? 0) + next.block);
     this.say(`${hits.indexOf(next) + 1}/${hits.length}`, "info", cx);
   }
 
@@ -618,35 +967,84 @@ export default class Redpen extends View {
         .child(section("s1", t, { n: 1, title: "Agents", focused: this.focus === 1, body: agentsBody(this, t), onFocus: focusOn(1), grow: false, height: Math.min(260, 40 + Math.max(1, spaceAgents(this.space).length) * 30) }))
         .child(section("s2", t, { n: 2, title: "Replies", focused: this.focus === 2, body: repliesBody(this, t), onFocus: focusOn(2) }))
       : v_flex().w(300).flex_none().h_full()
-        .child(section("s1", t, { n: 1, title: "Files", focused: this.focus === 1, body: div().p(10).text_size(12).text_color(t.dim).child("Files mode is being built."), onFocus: focusOn(1) }));
-    const title = this.doc?.reply ? `Reply${this.doc.reply.at ? ` · ${new Date(this.doc.reply.at).toLocaleString([], { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}` : ""}` : "Document";
+        .child(section("s1", t, { n: 1, title: this.files?.name ? `Files · ${this.files.name}` : "Files", focused: this.focus === 1, body: treeBody(this, t), onFocus: focusOn(1) }));
     return v_flex().id("redpen").size_full().min_h(0).relative().bg(t.background).text_color(t.foreground)
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.onKey(e, cx))
-      .on_mouse_down("left", (_e, cx) => { if (!this.cardOpen && !this.searching) this.handle.focus(); cx.notify(); })
+      .on_mouse_down("left", (_e, cx) => { if (!this.cardOpen && !this.searching && !this.finding) this.handle.focus(); cx.notify(); })
       .child(this.header(t))
       .child(h_flex().flex_1().min_h(0).p(6).gap(6)
         .child(left)
         .child(v_flex().flex_1().min_w(0).h_full().gap(6)
-          .child(section("s3", t, { n: 3, title, focused: this.focus === 3, body: documentBody(this, t), onFocus: focusOn(3) }))
+          .child(section("s3", t, { n: 3, title: this.docTitle(), focused: this.focus === 3, extra: this.docExtra(t), body: this.docBody(t), onFocus: focusOn(3) }))
           .when(this.searching, (e) => e.child(h_flex().h(30).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.accent)
             .child(div().text_size(12).text_color(t.dim).child("/"))
             .child(Input.new(this.search).flex_1().text_size(12.5)))))
-        .child(section("s4", t, { n: 4, title: `Notes${this.notes().length ? ` · ${this.notes().length}` : ""}`, focused: this.focus === 4, body: notesBody(this, t), onFocus: focusOn(4), grow: false, width: 300 })))
+        .child(section("s4", t, { n: 4, title: this.notesTitle(), focused: this.focus === 4, body: notesBody(this, t), onFocus: focusOn(4), grow: false, width: 300 })))
       .child(this.footer(t))
       .when(this.picking, (e) => e.child(picker(this, t)))
+      .when(!!this.finding, (e) => e.child(finder(this, t, Input)))
       .when(this.help, (e) => e.child(keyCard(this, t)));
+  }
+
+  docTitle() {
+    const doc = this.doc;
+    if (!doc) return "Document";
+    if (doc.kind === "reply") {
+      const at = doc.reply.at ? new Date(doc.reply.at).toLocaleString([], { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }) : "";
+      return `Reply${at ? ` · ${at}` : ""}`;
+    }
+    const how = doc.view === "code" ? (doc.source ? " · source" : ` · ${doc.lang ?? ""}`) : doc.view === "md" ? " · rendered" : "";
+    return `${doc.path}${how}`;
+  }
+
+  /** The selection bar in the document's title: what's selected and what can be done. */
+  docExtra(t) {
+    if (!this.visual) return null;
+    const v = this.visual;
+    const what = v.lines ? `lines ${Math.min(v.anchor, v.head) + 1}–${Math.max(v.anchor, v.head) + 1}` : "selection";
+    const chip = (action, label, kind) => h_flex().id(`vx-${action}`).gap(4).items_center().cursor_pointer()
+      .on_click((_e, cx) => { this.act(action, cx); cx.notify(); })
+      .child(keyCap(showKey(this.cap(action)), t)).child(div().text_size(11).text_color(t.muted).child(label));
+    return h_flex().gap(10).items_center()
+      .child(div().text_size(11).text_color(t.accent).child(what))
+      .child(chip("sel_comment", "comment"))
+      .child(chip("sel_approve", "looks good"))
+      .child(chip("sel_strike", "delete"))
+      .child(chip("sel_cancel", "cancel"));
+  }
+
+  docBody(t) {
+    const doc = this.doc;
+    if (this.mode === "files" && !doc) return div().p(16).text_size(12.5).text_color(t.dim).child(this.files?.root ? "Choose a file in [1], or press ctrl-p." : "");
+    if (doc?.view === "code" && !doc.error) return codeBody(this, t);
+    if (doc?.view === "image") {
+      return v_flex().id("img-scroll").size_full().overflow_y_scrollbar().p(16).gap(8)
+        .children(this.docNotes().filter((n) => n.kind === "file").map((n) => div().child(n.text)))
+        .child(image(doc.image).max_w(900).max_h(700))
+        .child(div().text_size(11.5).text_color(t.dim).child(`An image: add a note on the whole file (${showKey(this.cap("file_note"))}).`));
+    }
+    return documentBody(this, t);
+  }
+
+  notesTitle() {
+    const n = this.notes().length;
+    const round = this.mode === "files" && this.reviews.files?.round ? ` · round ${this.reviews.files.round.n}` : "";
+    return `Notes${n ? ` · ${n}` : ""}${round}`;
   }
 
   header(t) {
     const to = this.recipient();
     const agent = spaceAgents(this.space).find((a) => a.address === to);
-    const count = this.notes().length + (this.overall().trim() ? 1 : 0);
+    const review = this.review;
+    const overallPending = !!(review?.overall?.trim() && (this.mode !== "files" || review.overall_sent !== review.overall));
+    const count = this.outgoing(false).notes.length + (overallPending ? 1 : 0);
     const tab = (mode, label) => h_flex().id(`mode-${mode}`).h(24).px(10).items_center().rounded(5).cursor_pointer().text_size(12)
       .when(this.mode === mode, (e) => e.bg(t.selected).text_color(t.foreground))
       .when(this.mode !== mode, (e) => e.text_color(t.muted).hover((s) => s.bg(t.hover)))
-      .on_click((_e, cx) => { this.setMode(mode); this.focus = mode === "files" ? 1 : 3; cx.notify(); })
+      .on_click((_e, cx) => { this.switchMode(mode, cx); cx.notify(); })
       .child(label);
+    const sendLabel = this.confirm ? "Send anyway" : count ? `Send ${count}${this.mode === "files" ? " new" : ""}` : "Send";
     return h_flex().h(40).px(10).gap(10).items_center().flex_none().border_b_1().border_color(t.border).bg(t.chrome)
       .child(h_flex().gap(6).items_center().text_color(t.ansi1).child(icon("pen-line", 15))
         .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("Redpen")))
@@ -654,6 +1052,8 @@ export default class Redpen extends View {
         .child(tab("messages", "Replies"))
         .child(tab("files", "Files"))
         .child(div().pl(4).pr(2).child(keyCap(showKey(this.cap("switch_mode")), t))))
+      .when(this.mode === "files" && !!this.doc?.icon, (e) => e.child(h_flex().gap(6).items_center().min_w(0)
+        .child(fileIcon(this.doc.icon)).child(div().truncate().text_size(12).text_color(t.muted).child(this.doc.path))))
       .child(div().flex_1())
       .child(h_flex().id("to").h(26).px(8).gap(6).items_center().rounded(6).cursor_pointer().border_1().border_color(this.picking ? t.accent : t.input)
         .on_click((_e, cx) => { this.act("pick_recipient", cx); cx.notify(); })
@@ -661,15 +1061,17 @@ export default class Redpen extends View {
         .child(div().text_size(12.5).child(agent ? `${agentName(agent)} · ${agent.tab_name}` : "clipboard"))
         .child(icon("chevron-down", 12))
         .child(keyCap(showKey(this.cap("pick_recipient")), t)))
-      .child(button("copy", t, { label: "Copy", iconName: "copy", cap: showKey(this.cap("copy_feedback")), disabled: !count, onClick: (cx) => this.copy(cx) }))
-      .child(button("send", t, { label: this.confirm ? "Send anyway" : count ? `Send ${count}` : "Send", iconName: "send", primary: true, cap: showKey(this.cap("send")), disabled: !count, onClick: (cx) => this.send(cx) }));
+      .child(button("copy", t, { label: "Copy", iconName: "copy", cap: showKey(this.cap("copy_feedback")), disabled: !this.notes().length && !this.overall().trim(), onClick: (cx) => this.copy(cx) }))
+      .child(button("send", t, { label: sendLabel, iconName: "send", primary: true, cap: showKey(this.cap("send")), disabled: !count && !this.confirm, onClick: (cx) => this.send(cx) }));
   }
 
   footer(t) {
+    const files = this.mode === "files";
     const chips = this.visual
-      ? ["sel_word", "sel_line_end", "sel_comment", "sel_approve", "sel_strike", "sel_copy", "sel_cancel"]
-      : this.focus === 3 ? ["doc_down", "comment", "approve", "strike", "visual", "search", "send", "help"]
-      : this.focus === 4 ? ["note_down", "note_open", "note_edit", "note_delete", "overall_note", "send", "help"]
+      ? (this.visual.lines ? ["sel_down", "sel_comment", "sel_approve", "sel_strike", "sel_copy", "sel_cancel"] : ["sel_word", "sel_line_end", "sel_comment", "sel_approve", "sel_strike", "sel_copy", "sel_cancel"])
+      : this.focus === 3 ? ["doc_down", "comment", "approve", "strike", "visual", "search", ...(files ? ["file_note", "find_file"] : []), "send", "help"]
+      : this.focus === 4 ? ["note_down", "note_open", "note_edit", "note_delete", "overall_note", ...(files ? ["new_round"] : []), "send", "help"]
+      : files ? ["down", "expand", "collapse", "find_file", "hidden", "send", "help"]
       : ["down", "open", "reload", "pick_recipient", "send", "help"];
     const colors = { error: t.blocked, warning: t.ansi3, success: t.ansi2, info: t.muted };
     return h_flex().h(28).px(10).gap(12).items_center().flex_none().border_t_1().border_color(t.border).bg(t.chrome)
@@ -678,11 +1080,11 @@ export default class Redpen extends View {
         .child(div().text_size(11).text_color(t.dim).child(this.labelOf(a)))))
       .child(div().flex_1())
       .when(!!this.pending, (e) => e.child(keyCap(this.pending, t)))
-      .when(!!this.flash, (e) => e.child(div().max_w(520).truncate().text_size(11.5).text_color(colors[this.flash.level] ?? t.muted).child(this.flash.text)));
+      .when(!!this.flash, (e) => e.child(div().max_w(560).truncate().text_size(11.5).text_color(colors[this.flash.level] ?? t.muted).child(this.flash.text)));
   }
 
   labelOf(action) {
-    const labels = { doc_down: "next block", note_down: "next note", sel_word: "word", sel_line_end: "line end" };
+    const labels = { doc_down: "next", note_down: "next note", sel_word: "word", sel_line_end: "line end", sel_down: "extend", expand: "open", find_file: "find file" };
     return labels[action] ?? ACTIONS[action]?.label ?? action;
   }
 }

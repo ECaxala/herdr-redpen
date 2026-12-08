@@ -29,3 +29,9 @@ test("the selected text reads without markup, lines kept", () => {
   assert.equal(visibleText(md, spans, 0, 10), "Some bold");
   assert.equal(visibleText(md, spans, 14, 23), "words\nnext");
 });
+
+test("table cells read apart", () => {
+  const md = "| a | b |\n|---|---|\n| c | d |";
+  const spans = [[2, 3], [6, 7], [22, 23], [26, 27]];
+  assert.equal(visibleText(md, spans, 0, md.length), "a b\nc d");
+});

@@ -36,10 +36,11 @@ export function replyFeedback(reply, notes, overall) {
   return parts.join("\n\n");
 }
 
-/** Feedback on files: [{ file, notes }] in tree order; file notes first in each. */
-export function filesFeedback(files, overall) {
+/** Feedback on files: [{ file, notes }] in tree order; file notes first in each. Paths are relative to `root`. */
+export function filesFeedback(files, overall, root) {
   const shown = files.filter((f) => f.notes.length);
-  const parts = [`Redpen feedback on ${shown.length === 1 ? shown[0].file : `${shown.length} files`}:`];
+  const what = shown.length === 1 ? shown[0].file : `${shown.length} files`;
+  const parts = [`Redpen feedback on ${what}${root ? ` (in ${root})` : ""}:`];
   let i = 0;
   for (const f of shown) {
     if (shown.length > 1) parts.push(`## ${f.file}`);

@@ -80,6 +80,75 @@ fn prune(dir: &Path, age: Duration) {
     }
 }
 
+fn review_path(root: &str) -> PathBuf {
+    crate::apphost::data_dir()
+        .join("reviews")
+        .join(file_name(root))
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(0))
+}
+
+fn load_review(root: &str) -> Value {
+    std::fs::read_to_string(review_path(root))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .unwrap_or_else(|| json!({ "root": root, "round": { "n": 1, "started": now_ms(), "overall": "", "notes": [] }, "archive": [], "last": null }))
+}
+
+/// The review of a folder: `{round: {n, started, overall, notes}, archived, last}`.
+pub fn review_get(root: &str) -> Result<Value> {
+    let r = load_review(root);
+    let archived = r
+        .get("archive")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    Ok(json!({ "round": r["round"], "archived": archived, "last": r["last"] }))
+}
+
+/// Saves the current round (and the last file opened); the archive stays.
+pub fn review_put(root: &str, value: &str) -> Result<Value> {
+    let given: Value = serde_json::from_str(value).context("the review isn't JSON")?;
+    let mut r = load_review(root);
+    if let Some(round) = given.get("round") {
+        r["round"] = round.clone();
+    }
+    if let Some(last) = given.get("last") {
+        r["last"] = last.clone();
+    }
+    write_atomic(&review_path(root), &r.to_string())?;
+    Ok(json!({ "ok": true }))
+}
+
+/// Puts the current round in the archive and starts the next one.
+pub fn review_new_round(root: &str) -> Result<Value> {
+    let mut r = load_review(root);
+    let mut round = r["round"].clone();
+    let n = round.get("n").and_then(Value::as_u64).unwrap_or(1);
+    let has = round
+        .get("notes")
+        .and_then(Value::as_array)
+        .is_some_and(|n| !n.is_empty())
+        || round
+            .get("overall")
+            .and_then(Value::as_str)
+            .is_some_and(|o| !o.trim().is_empty());
+    if has {
+        round["ended"] = json!(now_ms());
+        if let Some(archive) = r.get_mut("archive").and_then(Value::as_array_mut) {
+            archive.push(round);
+        } else {
+            r["archive"] = json!([round]);
+        }
+    }
+    r["round"] = json!({ "n": n + 1, "started": now_ms(), "overall": "", "notes": [] });
+    write_atomic(&review_path(root), &r.to_string())?;
+    review_get(root)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

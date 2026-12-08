@@ -86,7 +86,11 @@ export function visibleText(md, spans, a, b) {
     const from = Math.max(s, lo);
     const to = Math.min(e, hi + 1);
     if (from >= to) continue;
-    if (last !== null && md.slice(last, from).includes("\n")) out += "\n";
+    if (last !== null) {
+      const gap = md.slice(last, from);
+      if (gap.includes("\n")) out += "\n";
+      else if (/[\s|]/.test(gap) && !/\s$/.test(out) && !/^\s/.test(md.slice(from, to))) out += " ";
+    }
     out += md.slice(from, to);
     last = to;
   }

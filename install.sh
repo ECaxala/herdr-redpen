@@ -146,25 +146,30 @@ for src in "$SRC"/mods/redpen*; do
 done
 
 mkdir -p "$HOME_DIR/mods"
+# Stage outside mods/: Herdr docks any new folder it sees there into the layout.
+STAGE="$HOME_DIR/.redpen-install"
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
 for src in "$SRC"/mods/redpen*; do
   dest="$HOME_DIR/mods/$(basename "$src")"
-  rm -rf "$dest.new"
-  cp -RL "$src" "$dest.new"
+  new="$STAGE/$(basename "$src")"
+  cp -RL "$src" "$new"
   if [ "$(basename "$src")" = redpen ]; then
-    mkdir -p "$dest.new/bin"
-    cp "$BIN" "$dest.new/bin/redpen"
-    chmod 755 "$dest.new/bin/redpen"
+    mkdir -p "$new/bin"
+    cp "$BIN" "$new/bin/redpen"
+    chmod 755 "$new/bin/redpen"
     # The app runs the binary without a PATH: record where hc and herdr-app are.
     hc_path=$(command -v hc 2>/dev/null || true)
     app_path=$(command -v herdr-app 2>/dev/null || true)
     printf '{\n  "hc": %s,\n  "herdr_app": %s\n}\n' \
       "$( [ -n "$hc_path" ] && printf '"%s"' "$hc_path" || printf null)" \
-      "$( [ -n "$app_path" ] && printf '"%s"' "$app_path" || printf null)" > "$dest.new/config.json"
+      "$( [ -n "$app_path" ] && printf '"%s"' "$app_path" || printf null)" > "$new/config.json"
   fi
   rm -rf "$dest"
-  mv "$dest.new" "$dest"
+  mv "$new" "$dest"
   echo "copy   $dest"
 done
+rmdir "$STAGE" 2>/dev/null || true
 # Mods an earlier version had and this one doesn't.
 for d in $(installed_mods); do
   [ -e "$SRC/mods/$(basename "$d")" ] || { rm -rf "$d"; echo "remove $d (no longer part of Redpen)"; }

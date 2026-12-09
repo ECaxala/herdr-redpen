@@ -27,6 +27,8 @@ import { agentName, agentsBody, loadReplies, repliesBody, spaceAgents } from "./
 import { fileIcon, finder, loadDir, openFile, openFolder, reveal, rows as treeRows, saveReview as saveFilesReview, startFolder, treeBody } from "./files.js";
 import { keyCard, notesBody, picker } from "./notes.js";
 import { block, button, icon, keyCap, showKey } from "./ui.js";
+import { lineColumns, markHit } from "./marks.js";
+import { CODE_BLOCK_STYLES, ICON_STYLES, parseColors } from "./colors.js";
 import { ensurePanes, MODES, paneName, ORIGINS, paneOf, PANES, PARTS, redpenTab, REQUEST } from "./launch.js";
 
 const CARD = "redpen.card";
@@ -112,6 +114,10 @@ class Session {
     this.roundConfirm = false;
     this.clearConfirm = false;
     this.settings = { replies: 25 };
+    // Looks from config.toml: file icons, Markdown code blocks, syntax colours.
+    this.icons = "theme";
+    this.codeBlocks = "color";
+    this.syntaxColors = {};
     this.map = keymap();
     this.configProblems = [];
     this.configPath = "~/.config/redpen/config.toml";
@@ -139,12 +145,28 @@ class Session {
         if (Number.isInteger(s.replies) && s.replies > 0) this.settings.replies = Math.min(s.replies, 200);
         this.map = keymap(s.keys ?? {});
         this.configProblems.push(...this.map.problems);
+        this.readLooks(s);
         if (this.configProblems.length) this.say(`config.toml: ${this.configProblems[0]}`, "warning", cx);
       } catch (e) {
         this.say(`Redpen's engine didn't answer: ${errorText(e)}`, "error", cx);
       }
       cx.notify();
     });
+  }
+
+  /** config.toml's `icons`, `code_blocks` and `[colors]`; mistakes go to configProblems. */
+  readLooks(s) {
+    const pick = (key, allowed, fallback) => {
+      if (s[key] == null) return fallback;
+      if (allowed.includes(s[key])) return s[key];
+      this.configProblems.push(`${key} = "${s[key]}": use ${allowed.map((a) => `"${a}"`).join(", ")}`);
+      return fallback;
+    };
+    this.icons = pick("icons", ICON_STYLES, "theme");
+    this.codeBlocks = pick("code_blocks", CODE_BLOCK_STYLES, "color");
+    const c = parseColors(s.colors);
+    this.syntaxColors = c.colors;
+    this.configProblems.push(...c.problems);
   }
 
   // ---- the panes ----
@@ -454,11 +476,24 @@ class Session {
       return;
     }
     const line = Number(key.slice(2));
+    const mark = this.markAtClick(line);
+    if (mark) return this.editNote(mark, this.lastMouse?.position ?? null, cx);
     this.focus = 3;
     if (this.lastMouse?.modifiers?.shift) this.visual = { lines: true, anchor: this.visual?.anchor ?? this.cursor, head: line };
     else this.visual = null;
     this.cursor = line;
     cx.notify();
+  }
+
+  /** The mark icon a press on code line `line` landed on (see marks.js), if any. */
+  markAtClick(line) {
+    const geo = this.codeMarks;
+    const marks = geo?.ends.get(line);
+    const x = this.lastMouse?.local_position?.x;
+    if (!marks?.length || x == null || this.lastMouse?.modifiers?.shift) return null;
+    const zoom = settings()?.zoom || 1;
+    const i = markHit(x / zoom, { gutter: geo.gutter, cols: lineColumns(this.doc?.lines?.[line]), charWidth: geo.charWidth, count: marks.length });
+    return i < 0 ? null : marks[i];
   }
 
   openFinder(cx) {
@@ -1231,7 +1266,7 @@ class Session {
       .child(h_flex().gap(6).items_center().text_color(t.ansi1).child(icon("pen-line", 15))
         .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("Redpen")))
       .when(this.mode === "files" && !!this.doc?.icon, (e) => e.child(h_flex().gap(6).items_center().min_w(0)
-        .child(fileIcon(this.doc.icon)).child(div().truncate().text_size(12).text_color(t.muted).child(this.doc.path))))
+        .child(fileIcon(this, this.doc.icon, t)).child(div().truncate().text_size(12).text_color(t.muted).child(this.doc.path))))
       .child(div().flex_1())
       .child(h_flex().id("to").h(26).px(8).gap(6).items_center().rounded(6).cursor_pointer().border_1().border_color(this.picking ? t.accent : t.input)
         .on_click((_e, cx) => { this.act("pick_recipient", cx); cx.notify(); })

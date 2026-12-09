@@ -47,9 +47,36 @@ pub fn syntax_for(name: &str, text: &str) -> &'static SyntaxReference {
         .unwrap_or_else(|| set.find_syntax_plain_text())
 }
 
-pub fn highlight(name: &str, text: &str) -> Result<(String, Vec<Line>)> {
+/// The grammar for a fenced code block's language (`rust`, `ts`, `sh`); `None`
+/// when it names none Redpen knows.
+pub fn syntax_for_lang(lang: &str) -> Option<&'static SyntaxReference> {
     let set = syntaxes();
+    let lang = lang.trim();
+    if lang.is_empty() {
+        return None;
+    }
+    set.find_syntax_by_token(lang)
+        .or_else(|| set.find_syntax_by_token(&lang.to_ascii_lowercase()))
+        .filter(|s| s.name != "Plain Text")
+}
+
+pub fn highlight(name: &str, text: &str) -> Result<(String, Vec<Line>)> {
     let syntax = syntax_for(name, text);
+    Ok((syntax.name.clone(), highlight_with(syntax, text)?))
+}
+
+/// Code in a known language, line by line; no trailing empty line.
+pub fn highlight_lang(lang: &str, text: &str) -> Option<Vec<Line>> {
+    let syntax = syntax_for_lang(lang)?;
+    let mut lines = highlight_with(syntax, text).ok()?;
+    if lines.last().is_some_and(Vec::is_empty) {
+        lines.pop();
+    }
+    Some(lines)
+}
+
+fn highlight_with(syntax: &SyntaxReference, text: &str) -> Result<Vec<Line>> {
+    let set = syntaxes();
     let mut state = ParseState::new(syntax);
     let mut stack = ScopeStack::new();
     let mut classes: HashMap<Scope, Option<u8>> = HashMap::new();
@@ -75,7 +102,7 @@ pub fn highlight(name: &str, text: &str) -> Result<(String, Vec<Line>)> {
     if text.ends_with('\n') || text.is_empty() {
         out.push(Vec::new());
     }
-    Ok((syntax.name.clone(), out))
+    Ok(out)
 }
 
 fn push(runs: &mut Line, text: &str, class: u8) {
@@ -194,6 +221,19 @@ mod tests {
         assert_eq!(class(1, "// greet"), Some("comment"));
         assert_eq!(lines.len(), 4);
         Ok(())
+    }
+
+    #[test]
+    fn fence_languages_are_found_by_name_or_extension() {
+        assert!(highlight_lang("rust", "fn a() {}\n").is_some());
+        assert!(highlight_lang("ts", "let a = 1;").is_some());
+        assert!(highlight_lang("Python", "x = 1").is_some());
+        assert!(highlight_lang("", "x").is_none());
+        assert!(highlight_lang("nosuchlang", "x").is_none());
+        assert_eq!(
+            highlight_lang("rust", "fn a() {}\n").map(|l| l.len()),
+            Some(1)
+        );
     }
 
     #[test]

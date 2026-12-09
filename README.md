@@ -89,6 +89,17 @@ down = ["j", "down"]      # or several
 top = "g g"               # a sequence
 ```
 
+Looks follow the Herdr layout's theme; three settings change them:
+
+```toml
+icons = "theme"           # file icons in the theme's colours; "original" (Material's) or "mono"
+code_blocks = "color"     # code blocks in Markdown coloured like code; "plain" keeps them as text
+
+[colors]                  # a token class's colour: a theme colour or #rrggbb
+keyword = "ansi1"         # plain, keyword, string, comment, function, type, number, constant,
+comment = "#7f849c"       # operator, punctuation, tag, attr, variable, heading
+```
+
 Action names are in [`mods/redpen/keymap.js`](mods/redpen/keymap.js); `?` shows the keys
 in force and any mistake in the file. Herdr's own key commands also reach Redpen:
 `"mod:redpen": { "ctrl-s": "redpen.send" }` in `keys.json`, or
@@ -168,4 +179,4 @@ for an agent building it from scratch.
 ## License
 
 MIT. File icons from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)
-(MIT), interface icons from [Lucide](https://lucide.dev) (ISC); see `mods/redpen/licenses/`.
+(MIT, recoloured to the theme), interface icons from [Lucide](https://lucide.dev) (ISC); see `mods/redpen/licenses/`.

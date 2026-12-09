@@ -2,13 +2,29 @@
 // opening files into [3], the review's notes across files, and finding a
 // file by name. The review folder is the repository the launcher was
 // pressed in; its notes live in the engine (review-get / review-put).
-import { div, image } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, v_virtual_list, Scrollbar } from "gpui-base";
 import { panes, spaces } from "herdr";
 import { engine, errorText } from "./engine.js";
 import { alpha, icon } from "./ui.js";
+import { iconColor } from "./colors.js";
+import { LAYERS } from "./icon-layers.js";
 
-export const fileIcon = (name) => image(`mods/redpen/filetypes/${name}.svg`).w(14).h(14).flex_none();
+/**
+ * A file or folder icon, 14 px. `v.icons` is config.toml's `icons`: "theme"
+ * draws the icon's colour layers (icon-layers.js) each tinted with the theme
+ * colour for its Material colour; "original" keeps Material's colours;
+ * "mono" tints the whole icon `muted`.
+ */
+export function fileIcon(v, name, t) {
+  const file = `mods/redpen/filetypes/${name}.svg`;
+  if (v.icons === "mono") return svg(file).w(14).h(14).flex_none().text_color(t.muted);
+  const layers = v.icons === "original" ? null : LAYERS[name];
+  const colors = layers?.map((c) => iconColor(c, t));
+  if (!colors || colors.some((c) => !c)) return image(file).w(14).h(14).flex_none();
+  return div().relative().w(14).h(14).flex_none()
+    .children(colors.map((c, i) => svg(`mods/redpen/filetypes/layers/${name}.${i}.svg`).absolute().top(0).left(0).w(14).h(14).text_color(c)));
+}
 
 const parentOf = (rel) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
 
@@ -199,7 +215,7 @@ export function treeBody(v, t) {
       return h_flex().id(`t-${r.path}`).h(24).pl(6 + r.depth * 14).pr(8).gap(5).items_center()
         .bg(r.path === open ? t.selected : v.focus === 1 && f.cursor === i ? t.hover : "#00000000")
         .child(div().w(12).flex_none().text_color(t.dim).when(r.dir, (e) => e.child(icon(f.expanded.has(r.path) ? "chevron-down" : "chevron-right", 12))))
-        .child(fileIcon(r.icon))
+        .child(fileIcon(v, r.icon, t))
         .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(r.broken ? t.blocked : t.foreground).child(r.name))
         .when(n > 0, (e) => e.child(div().flex_none().text_size(10.5).text_color(t.ansi1).child(String(n))));
     })).track_scroll(v.treeScroll).on_item_click((key, cx) => v.treeClick(key, cx)))
@@ -221,7 +237,7 @@ export function finder(v, t, Input) {
         .children(results.map((r, i) => h_flex().id(`fr-${i}`).px(8).py(4).gap(6).items_center().rounded(5).cursor_pointer()
           .bg(v.finding.cursor === i ? t.selected : "#00000000").hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => { v.finding.cursor = i; v.pickFound(cx); })
-          .child(fileIcon(r.icon))
+          .child(fileIcon(v, r.icon, t))
           .child(div().flex_none().text_size(12.5).child(r.path.split("/").pop()))
           .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(parentOf(r.path))))))
       .child(div().px(4).text_size(10.5).text_color(t.dim).child("up, down: choose · enter: open · esc: close")));

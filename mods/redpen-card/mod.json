@@ -1,7 +1,7 @@
 {
   "place": "none",
   "title": "Redpen: note",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "homepage": "https://github.com/ECaxala/herdr-redpen",
   "overlay": { "kind": "popup", "width": 380, "height": 230 }
 }

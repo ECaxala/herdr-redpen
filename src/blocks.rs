@@ -6,7 +6,7 @@
 //! `start`/`end` in the whole document, `spans` (the visible text, for a
 //! keyboard cursor) relative to the block's own `md`.
 
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -27,6 +27,17 @@ pub struct Block {
     /// Image blocks: what they show.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<Image>,
+    /// Fenced code in a known language: its lines as `(text, class)` runs
+    /// (classes as in [`crate::highlight::CLASSES`]), so the mod colours it
+    /// with the theme.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<Code>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Code {
+    pub lang: String,
+    pub lines: Vec<crate::highlight::Line>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -82,6 +93,8 @@ pub fn blocks(md: &str) -> Vec<Block> {
     let mut only_images = true;
     let mut alt = String::new();
     let mut in_image = false;
+    // The code block being read: its fence's language and its text.
+    let mut code: Option<(String, String)> = None;
 
     for (event, range) in Parser::new_ext(md, options).into_offset_iter() {
         match &event {
@@ -98,6 +111,10 @@ pub fn blocks(md: &str) -> Vec<Block> {
                     ));
                     images.clear();
                     only_images = true;
+                    if let Tag::CodeBlock(CodeBlockKind::Fenced(info)) = tag {
+                        let lang = info.split([' ', ',', '{']).next().unwrap_or_default();
+                        code = Some((lang.to_owned(), String::new()));
+                    }
                 }
                 if let Tag::Image { dest_url, .. } = tag {
                     in_image = true;
@@ -122,6 +139,10 @@ pub fn blocks(md: &str) -> Vec<Block> {
                 if depth == 0 && matches!(tag, TagEnd::List(_)) {
                     in_list = false;
                 } else if closes && let Some((mut block, _)) = current.take() {
+                    if let Some((lang, text)) = code.take() {
+                        block.code = crate::highlight::highlight_lang(&lang, &text)
+                            .map(|lines| Code { lang, lines });
+                    }
                     if block.kind == "paragraph" && !images.is_empty() && only_images {
                         block.kind = "image";
                         block.images = std::mem::take(&mut images);
@@ -130,6 +151,9 @@ pub fn blocks(md: &str) -> Vec<Block> {
                 }
             }
             Event::Text(text) | Event::Code(text) => {
+                if let (Some((_, code)), Event::Text(_)) = (code.as_mut(), &event) {
+                    code.push_str(text);
+                }
                 if in_image {
                     alt.push_str(text);
                 } else if !text.trim().is_empty() {
@@ -192,6 +216,7 @@ fn new_block(
             .max(index.line(range.start)),
         spans: Vec::new(),
         images: Vec::new(),
+        code: None,
     }
 }
 
@@ -228,6 +253,17 @@ mod tests {
                 alt: "shot".into()
             }]
         );
+    }
+
+    #[test]
+    fn fenced_code_in_a_known_language_comes_highlighted() {
+        let got = blocks("```rust\nfn a() {}\nlet b = 1;\n```\n\n```\nplain\n```\n");
+        let code = got[0]
+            .code
+            .as_ref()
+            .map(|c| (c.lang.as_str(), c.lines.len()));
+        assert_eq!(code, Some(("rust", 2)));
+        assert_eq!(got[1].code, None);
     }
 
     #[test]

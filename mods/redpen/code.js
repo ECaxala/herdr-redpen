@@ -4,20 +4,31 @@
 // are rows of their own under their last line.
 import { div } from "gpui-kit";
 import { h_flex, v_flex, v_virtual_list, Scrollbar } from "gpui-base";
-import { alpha, icon, isMark, kindLook, markIcon } from "./ui.js";
+import { alpha, icon, isMark, kindLook, markGlyph } from "./ui.js";
+import { MARK_GAP, MARK_STEP } from "./marks.js";
 import { noteColor } from "./doc.js";
 import { KINDS } from "./feedback.js";
+import { CLASSES, palette } from "./colors.js";
 
 const LINE = 20;
 const NOTE = 44;
+const TEXT = 13;
+/** A monospace column at TEXT px (the usual mono fonts advance 0.6 em). */
+export const CHAR_WIDTH = TEXT * 0.6;
 
-/** Token class → theme colour. */
-export function palette(t) {
-  return {
-    plain: t.foreground, keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi6,
-    number: t.ansi3, constant: t.ansi3, operator: t.muted, punctuation: t.muted, tag: t.ansi1, attr: t.ansi3,
-    variable: t.foreground, heading: t.ansi4,
-  };
+/** One highlighted line's runs, `[text, class index]`, as coloured text. */
+export function runsView(runs, colors, { strike = null, classes = CLASSES } = {}) {
+  return runs.map(([text, c]) => div().flex_none().text_color(strike ?? colors[classes[c]] ?? colors.plain)
+    .when(!!strike, (e) => e.line_through()).child(text.replace(/\t/g, "    ")));
+}
+
+/** A Markdown code block the engine highlighted (`b.code.lines`), coloured by the theme. */
+export function codeBlockView(v, t, b, { strike = null } = {}) {
+  const colors = palette(t, v.syntaxColors, t.surface);
+  return v_flex().w_full().px(12).py(8).rounded(6).bg(t.surface).border_1().border_color(t.border)
+    .font_family(v.monoFont()).text_size(12.5).overflow_hidden()
+    .children(b.code.lines.map((runs) => h_flex().min_w(0).whitespace_nowrap()
+      .children(runs.length ? runsView(runs, colors, { strike }) : [div().child(" ")])));
 }
 
 /** The rows: every line, and after a note's last line the note. */
@@ -42,7 +53,7 @@ export function codeBody(v, t) {
   const notes = v.docNotes();
   const rows = codeRows(doc, notes);
   v.codeRowsCache = rows;
-  const colors = palette(t);
+  const colors = palette(t, v.syntaxColors);
   const classes = doc.file.classes ?? [];
   const width = String(doc.lines.length).length * 8 + 16;
   const shaded = new Map();
@@ -60,12 +71,14 @@ export function codeBody(v, t) {
       ends.get(at).push(n);
     }
   }
+  // Rows can't take handlers: the list's click finds the marks from this (main.js codeClick).
+  v.codeMarks = { gutter: width, charWidth: CHAR_WIDTH, ends };
   const sel = v.visual ? [Math.min(v.visual.anchor, v.visual.head), Math.max(v.visual.anchor, v.visual.head)] : null;
   const fileNotes = notes.filter((n) => n.kind === "file");
   return v_flex().size_full()
     .children(fileNotes.map((n) => div().px(10).pt(6).child(noteRow(v, t, n))))
     .when(!!doc.banner, (e) => e.child(div().m(8).px(8).py(5).rounded(5).bg(alpha(t.ansi3, "1f")).text_size(11.5).text_color(t.muted).child(doc.banner)))
-    .child(div().relative().flex_1().min_h(0).font_family(v.monoFont()).text_size(13)
+    .child(div().relative().flex_1().min_h(0).font_family(v.monoFont()).text_size(TEXT)
       .on_mouse_down("left", (e) => { v.lastMouse = e; })
       .child(v_virtual_list("code", rows.length, rows.map((r) => (r.note ? NOTE : LINE)), (i) => (rows[i].note ? `n-${rows[i].note.id}` : `l-${rows[i].line}`), (range) => {
         const out = [];
@@ -82,9 +95,8 @@ export function codeBody(v, t) {
             .child(div().w(width).flex_none().pr(8).text_right().text_color(cursor ? t.foreground : t.dim).text_size(11.5).child(String(l + 1)))
             .child(h_flex().min_w(0).overflow_hidden().whitespace_nowrap()
               .when(strike, (e) => e.line_through().opacity(0.75))
-              .children(doc.lines[l].map(([text, c]) => div().flex_none().text_color(strike ? t.ansi1 : colors[classes[c]] ?? t.foreground)
-                .when(strike, (e) => e.line_through()).child(text.replace(/\t/g, "    ")))))
-            .when(marks.length > 0, (e) => e.child(h_flex().ml(8).gap(4).flex_none().children(marks.map((n) => markIcon(v, t, n)))))
+              .children(runsView(doc.lines[l], colors, { strike: strike ? t.ansi1 : null, classes: classes.length ? classes : CLASSES })))
+            .when(marks.length > 0, (e) => e.child(h_flex().ml(MARK_GAP).gap(MARK_STEP - 13).flex_none().children(marks.map((n) => markGlyph(t, n)))))
             .child(div().flex_1()));
         }
         return out;

@@ -7,6 +7,8 @@ A Herdr desktop mod with a Rust engine. `RECIPE.md` is the full brief; `README.m
   are links into `mods/redpen/`; the installer and the release copy them with links followed.
 - `src/` the `redpen` engine: `redpen json <op>` (see `src/json.rs` for every op).
 - `pi/redpen-pi.ts` the optional Pi extension.
+- `tools/icon-layers.mjs` splits `mods/redpen/filetypes/*.svg` into colour layers (`filetypes/layers/`,
+  `icon-layers.js`) so icons tint with the theme; rerun it after changing an icon.
 - `test/` node tests of the mod's pure modules; `tests/fixtures/` session samples for the
   engine's tests (synthetic, no real conversations).
 

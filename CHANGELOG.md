@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.3
+
+- File and folder icons take the theme's colours: each icon is drawn as its colour layers, each tinted with the theme's
+  ANSI colour for its hue (red, yellow, green, cyan, blue, magenta); greys sit between the theme's background and
+  foreground, light tints stay light. A theme switch recolours them at once. `icons = "original"` keeps Material's
+  colours, `icons = "mono"` draws them in `muted`. (`tools/icon-layers.mjs` makes the layers from the icons.)
+- Code blocks in replies and Markdown files are coloured like the code view, from the theme (fenced blocks in a language
+  Redpen knows). A block with a note on part of it, a selection or a search match shows as text, as before.
+  `code_blocks = "plain"` keeps them all as text.
+- Syntax colours stay readable: on a light theme, pale colours (yellow, the dim comment colour) are darkened until they
+  reach a contrast of 3 (2.5 for comments and punctuation) against the background.
+- `[colors]` in config.toml sets a token class's colour: a theme colour (`keyword = "ansi1"`) or `#rrggbb`.
+- Fixed: marking lines of a code file (`.tsx`, `.rs`, any file shown in the code view) as looks good or delete left
+  the document pane empty. The mark icons at the line ends were clickable elements inside the code view's virtual
+  list, which Herdr refuses; they are drawn plain now and the list's click finds them (`marks.js`), so a click on a
+  mark (or right of a marked line's text) still edits it.
+
 ## 0.3.2
 
 - The notes pane has the same 40 px banner as the list and document panes (just the red pen), so the three line up.

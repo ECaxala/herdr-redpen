@@ -32,13 +32,17 @@ export function kindLook(kind, t) {
 /** A quick mark (looks good / delete without text): drawn on its lines, not as a card. */
 export const isMark = (n) => (n.kind === "approve" || n.kind === "strike") && !n.text?.trim();
 
+/** A mark's icon, plain: for places that can't take a handler (virtual list rows). */
+export function markGlyph(t, n, size = 13) {
+  const strike = n.kind === "strike";
+  return div().flex_none().text_color(strike ? t.ansi1 : t.ansi2).child(icon(strike ? "pen-line" : "check", size));
+}
+
 /** The small icon a mark leaves at the end of its lines: a click edits it. */
 export function markIcon(v, t, n) {
-  const strike = n.kind === "strike";
-  return div().id(`mk-${n.id}`).flex_none().cursor_pointer().text_color(strike ? t.ansi1 : t.ansi2)
+  return markGlyph(t, n).id(`mk-${n.id}`).cursor_pointer()
     .hover((s) => s.opacity(0.7))
-    .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); v.editNote(n, e.position, cx); })
-    .child(icon(strike ? "pen-line" : "check", 13));
+    .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); v.editNote(n, e.position, cx); });
 }
 
 export function button(id, t, { label, iconName, primary, disabled, onClick, cap }) {

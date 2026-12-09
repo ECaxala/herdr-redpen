@@ -7,6 +7,7 @@ import { h_flex, v_flex, TextView } from "gpui-base";
 import { alpha, icon, isMark, kindLook, markIcon } from "./ui.js";
 import { visibleText } from "./cursor.js";
 import { KINDS } from "./feedback.js";
+import { codeBlockView } from "./code.js";
 
 export function noteColor(kind, t) {
   if (kind === "approve") return alpha(t.ansi2, "38");
@@ -36,8 +37,13 @@ export function documentBody(v, t) {
 
 function blockView(v, t, b, i, notes) {
   const cursor = v.cursor === i && v.focus === 3;
+  const whole = notes.filter((n) => n.start == null);
+  const struck = whole.some((n) => n.kind === "strike");
+  const approved = !struck && whole.some((n) => n.kind === "approve");
   let body;
-  if (b.kind === "image") {
+  if (coloredCode(v, b, i, notes)) {
+    body = codeBlockView(v, t, b, { strike: struck ? t.ansi1 : null });
+  } else if (b.kind === "image") {
     body = v_flex().gap(4).children(b.images.map((img, k) => {
       const local = v.doc?.images?.[img.src];
       return local
@@ -53,9 +59,6 @@ function blockView(v, t, b, i, notes) {
     if (v.match?.block === i) view = view.highlight_range(v.match.start, v.match.end, alpha(t.ansi3, "66"));
     body = view;
   }
-  const whole = notes.filter((n) => n.start == null);
-  const struck = whole.some((n) => n.kind === "strike");
-  const approved = !struck && whole.some((n) => n.kind === "approve");
   const marks = notes.filter(isMark);
   return v_flex().id(`blk-${i}`).relative()
     .child(h_flex().items_start().gap(8)
@@ -67,6 +70,16 @@ function blockView(v, t, b, i, notes) {
         .child(body))
       .when(marks.length > 0, (e) => e.child(h_flex().gap(4).pt(3).flex_none().children(marks.map((n) => markIcon(v, t, n))))))
     .children(notes.filter((n) => !isMark(n)).map((n) => noteCard(v, t, n)));
+}
+
+/**
+ * A code block is drawn coloured (by the theme) unless something needs the
+ * text view's offsets: a note on part of it, a visual selection or a search
+ * match in it. `code_blocks = "plain"` in config.toml keeps the text view.
+ */
+export function coloredCode(v, b, i, notes) {
+  return b.kind === "code" && !!b.code?.lines && v.codeBlocks !== "plain"
+    && v.visual?.block !== i && v.match?.block !== i && !notes.some((n) => n.start != null);
 }
 
 /** A saved note under its block: kind icon, text, quote for whole-file notes. */

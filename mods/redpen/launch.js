@@ -14,7 +14,7 @@ export const MODES = "redpen.modes"; // { space: mode }, what each Redpen tab sh
 export const PANES = "redpen.panes"; // { space: { tab, list, doc, notes, sized } }: the tab's panes
 export const PARTS = ["list", "doc", "notes"];
 /** A pane's name in Herdr's pane header (the red pen inside ties the three together). */
-export const paneName = (part, mode) => (part === "list" ? (mode === "files" ? "Files" : "Replies") : part === "doc" ? "Review" : "Notes");
+export const paneName = (part, mode) => (part === "list" ? "Browse" : part === "doc" ? "Review" : "Notes");
 
 const redpenPane = (tab) => panes().find((p) => p.mod === "redpen" && p.tab === tab) ?? null;
 

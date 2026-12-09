@@ -9,14 +9,14 @@ pen. Everything works with the mouse and, vim style, from the keyboard.
 ## What you see
 
 One tab named "Redpen" per space with three panes side by side, each a copy of the `redpen`
-mod (background `background`) with `props.part`: **list** (300 px, named "Replies" or
-"Files"), **doc** (the rest, "Review") and **notes** (300 px, "Notes"): a red pen
+mod (background `background`) with `props.part`: **list** (300 px, named "Browse", whatever the
+mode), **doc** (the rest, "Review") and **notes** (300 px, "Notes"): a red pen
 (`pen-line`, `ansi1`) at the start of each pane's top row ties them together (Herdr's pane header shows no icon for mod panes). Herdr draws
 their frames, headers and the focus ring on the focused pane; inside, no borders. Names are
-set again when they drift (a mode switch renames the list pane).
+set again when they drift.
 
 - **Mode bar** (top of the list pane), 40 px, `chrome`, a `border` line beneath: a segmented
-  switch **Replies | Files** on `surface` (the shown one `selected`) and the key cap `m`.
+  switch **Replies | Files** outlined in `border` on the bar's `chrome` (the shown one `selected`) and the key cap `m`.
   `m` works only while the list pane has the keys, and the keys stay there after switching.
 - **Header** (top of the doc pane), 40 px, background `chrome`, a `border` line beneath. Left to right: a pen icon
   in `ansi1` and "Redpen" (13.5 px, semibold); in files mode the open file's
@@ -24,6 +24,11 @@ set again when they drift (a mode switch renames the list pane).
   with key cap `t`, 26 px, 1 px `input` border, `accent` while the picker is open); **Copy**
   (outlined, copy icon, cap `Y`); **Send N** (filled `solid`/`solid_foreground`, send icon,
   cap `S`; "Send N new" in files mode, "Send anyway" after a refusal). Disabled at opacity 0.45.
+- **Notes bar** (top of the notes pane), 40 px, `chrome`, a `border` line beneath: only the pen
+  icon in `ansi1` (no text), a spacer, and **Clear all** (outlined, `trash-2` icon; disabled
+  without notes). The first click turns it into "Clear all?" filled `blocked` and says so in
+  the footer; the second deletes every note and the overall note of the review (files: the
+  current round). Esc or any key cancels. All three top bars are 40 px so they line up.
 - **Sections**, one per pane ([1] and [2] stacked in the list pane, a `border` line between).
   Each has a 28 px title row with a `border` line beneath: the title (12 px semibold, `accent`
   while it has the keys, else `muted`). No numbers: `3` and `4` jump to the document and the

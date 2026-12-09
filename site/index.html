@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en" data-theme="rose-pine">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redpen: mark up what your agents wrote</title>
+<meta name="description" content="A review tab for the Herdr desktop app. Comment, approve or strike out parts of your coding agents' replies and your repository's files, then send it all back as one numbered message.">
+<meta name="theme-color" content="#191724">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Redpen: mark up what your agents wrote">
+<meta property="og:description" content="Comment, approve or strike out what your coding agents wrote. Send it back in one message. A review tab for Herdr.">
+<meta property="og:image" content="https://ecaxala.github.io/herdr-redpen/img/og.jpg">
+<meta property="og:url" content="https://ecaxala.github.io/herdr-redpen/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://ecaxala.github.io/herdr-redpen/img/og.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400..600&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="preload" as="image" href="img/hero.webp">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-strike" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"/><path d="M20.7 3.3 9.34 14.66"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></symbol>
+    <symbol id="i-keys" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol>
+    <symbol id="i-claude" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z" fill="#D97757"/></symbol>
+    <symbol id="i-pi" viewBox="0 0 800 800"><path fill="currentColor" fill-rule="evenodd" d="M165.29 165.29H517.36V400H400V517.36H282.65V634.72H165.29ZM282.65 282.65V400H400V282.65Z"/><path fill="currentColor" d="M517.36 400H634.72V634.72H517.36Z"/></symbol>
+  </defs>
+</svg>
+
+<div class="bg" aria-hidden="true"><div class="bg-grid"></div><div class="bg-glow"></div></div>
+
+<header class="nav" id="top">
+  <a class="brand" href="#top" aria-label="Redpen home">
+    <span class="brand-mark"><svg><use href="#i-pen"/></svg></span>
+    <span>Redpen</span>
+  </a>
+  <nav class="nav-links">
+    <a href="#story">Story</a>
+    <a href="#try" data-k="p">Try it</a>
+    <a href="#features">Features</a>
+    <a href="#keys">Keys</a>
+    <a href="#themes" data-k="t">Themes</a>
+    <a href="#install" data-k="i">Install</a>
+  </nav>
+  <div class="nav-right">
+    <button class="keys-toggle" id="keysToggle" title="Show keyboard hints (hold ?)"><span class="kbd">?</span><span class="hide-sm">hold for keys</span></button>
+    <a class="btn btn-ghost btn-sm" href="https://github.com/ECaxala/herdr-redpen" data-k="g">
+      <svg><use href="#i-github"/></svg><span class="hide-sm">GitHub</span><span class="stars" id="stars" hidden></span>
+    </a>
+  </div>
+</header>
+
+<main>
+
+<!-- ───────────────────────── HERO ───────────────────────── -->
+<section class="hero">
+  <a class="pill reveal" href="https://github.com/ECaxala/herdr-redpen/blob/main/CHANGELOG.md">
+    <span class="pill-dot"></span> <span id="version">v0.3.5</span> · Comments now open inline <span class="pill-arrow">→</span>
+  </a>
+  <h1 class="reveal">
+    Mark up what your <span class="scribble">agents wrote.<svg viewBox="0 0 420 40" preserveAspectRatio="none" aria-hidden="true"><path d="M6 28 C 70 12, 160 34, 230 20 S 360 10, 414 22"/></svg></span><br>
+    <span class="dim">Send it back in </span><span class="circled">one message.<svg viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true"><path d="M150 8 C 60 6, 8 22, 10 46 C 12 74, 110 86, 180 82 C 262 78, 296 58, 290 36 C 284 14, 220 4, 120 12"/></svg></span>
+  </h1>
+  <p class="lead reveal">Redpen is a review tab for the <a href="https://herdr.dev">Herdr</a> desktop app. Comment, approve or strike out parts of your coding agents' replies and your repository's files, like a reviewer with a red pen. One keypress hands the agent every note, numbered, in reading order.</p>
+
+  <div class="cta reveal">
+    <div class="cmd" data-copy="curl -fsSL https://raw.githubusercontent.com/ECaxala/herdr-redpen/main/install.sh | sh">
+      <span class="cmd-prompt">$</span>
+      <code>curl -fsSL https://raw.githubusercontent.com/ECaxala/herdr-redpen/main/install.sh | sh</code>
+      <button class="cmd-copy" aria-label="Copy install command"><svg><use href="#i-copy"/></svg></button>
+    </div>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#try"><svg><use href="#i-pen"/></svg> Try it in your browser</a>
+      <a class="btn btn-ghost" href="https://github.com/ECaxala/herdr-redpen"><svg><use href="#i-github"/></svg> Star on GitHub</a>
+    </div>
+    <p class="fine">macOS &amp; Linux · MIT licensed · Claude Code, Pi and any terminal agent</p>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="win3d" id="win3d">
+      <div class="window">
+        <img src="img/hero.webp" width="2400" height="1500" alt="Redpen in Herdr: an agent's plan with comments, a struck-out step and the notes list">
+        <div class="glare"></div>
+      </div>
+      <div class="chip chip-c" style="--x:35.6%;--y:29.5%;--z:90px;--ax:-100%"><svg><use href="#i-pen"/></svg>Keep step 3</div>
+      <div class="chip chip-a" style="--x:75.6%;--y:35.6%;--z:140px;--ax:0%"><svg><use href="#i-check"/></svg>Looks good</div>
+      <div class="chip chip-d" style="--x:35%;--y:59%;--z:110px;--ax:-100%"><svg><use href="#i-strike"/></svg>Delete this</div>
+      <div class="chip chip-s" style="--x:72.9%;--y:10%;--z:170px"><svg><use href="#i-send"/></svg>Send 5</div>
+    </div>
+    <div class="margin-note mn-left" aria-hidden="true">
+      <span>your agents &amp;<br>their last replies</span>
+      <svg viewBox="0 0 120 80"><path d="M8 10 C 40 6, 80 20, 104 62"/><path d="M92 58 L104 64 L108 50"/></svg>
+    </div>
+    <div class="margin-note mn-right" aria-hidden="true">
+      <span>every note,<br>numbered</span>
+      <svg viewBox="0 0 120 80"><path d="M112 10 C 80 6, 40 20, 16 62"/><path d="M28 58 L16 64 L12 50"/></svg>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── STORY ───────────────────────── -->
+<section class="section story-sec" id="story">
+  <div class="story reveal">
+    <div class="story-main">
+      <span class="eyebrow">Why I built it</span>
+      <blockquote>
+        <p class="story-hook">Agents can do a lot.<br><span class="dim">My feedback was the bottleneck.</span></p>
+        <p>As a Lead Software Engineer and Solution Architect, I need everything at one glance. Information density matters to me, and so does communication that is effective and <span class="scribble sm">precise.<svg viewBox="0 0 420 40" preserveAspectRatio="none" aria-hidden="true"><path d="M6 26 C 90 14, 170 32, 250 18 S 370 14, 414 22"/></svg></span></p>
+        <p>Yet with agents I kept doing the opposite: scrolling through a long plan, agreeing with most of it, then trying to describe the rest in a chat box. Vague input, vague output.</p>
+        <p>Why not use the agent's full capability, and give it feedback as exact as a code review? Point at the line. Keep it, change it or cut it. Send it all at once.</p>
+        <p class="story-punch">That's what Redpen is for.</p>
+      </blockquote>
+      <div class="story-sign">
+        <img src="https://github.com/ECaxala.png?size=96" width="44" height="44" alt="" loading="lazy" onerror="this.remove()">
+        <div><span class="hand">Evandro Caxala</span><small>Lead Software Engineer &amp; Solution Architect</small></div>
+      </div>
+    </div>
+    <ul class="story-principles">
+      <li><b>01</b><div><h4>Everything at one glance</h4><p>Agents, replies, document and notes side by side. No tab hopping, no lost context.</p></div></li>
+      <li><b>02</b><div><h4>Dense, not noisy</h4><p>One numbered message instead of five half-thoughts. Every note carries its quote.</p></div></li>
+      <li><b>03</b><div><h4>Precise in, precise out</h4><p>Exact passages and exact intent. The agent stops guessing and starts delivering.</p></div></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ───────────────────────── PROBLEM ───────────────────────── -->
+<section class="section compare">
+  <div class="section-head reveal">
+    <span class="eyebrow">The problem</span>
+    <h2>You agree with most of it.<br><span class="dim">Not with step 3. Step 5 should go. And you have a question.</span></h2>
+  </div>
+  <div class="compare-grid">
+    <div class="compare-card before reveal">
+      <div class="compare-label"><span class="dot red"></span>Without Redpen</div>
+      <div class="term">
+        <div class="term-line"><span class="t-prompt">&gt;</span> re "Raise the session TTL to 24 hours" no keep 15 min, use</div>
+        <div class="term-line">&nbsp;&nbsp;a refresh token. also the thing about the challenges, i mean</div>
+        <div class="term-line">&nbsp;&nbsp;the storage one, use redis. and drop the passkey route bit</div>
+        <div class="term-line">&nbsp;&nbsp;(step 4? or 5?) and what did you mean with "attestation</div>
+        <div class="term-line">&nbsp;&nbsp;optional"<span class="caret"></span></div>
+      </div>
+      <ul class="xlist">
+        <li>Retyping quotes from a reply that just scrolled away</li>
+        <li>"Step 4 or 5?": the agent has to guess what you meant</li>
+        <li>Half the thoughts get lost before you hit enter</li>
+      </ul>
+    </div>
+    <div class="compare-card after reveal">
+      <div class="compare-label"><span class="dot green"></span>With Redpen</div>
+      <pre class="term md"><span class="md-h">Redpen feedback on your reply from 08:00:</span>
+
+<span class="md-n">1. Comment:</span>
+<span class="md-q">&gt; Raise the session TTL to 24 hours</span>
+Keep 15 minutes. Use a refresh token instead.
+
+<span class="md-n">2. Comment:</span>
+<span class="md-q">&gt; single-use challenge storage</span>
+Use Redis with a 5-minute TTL instead of a new table.
+
+<span class="md-n">3. Delete this:</span>
+<span class="md-q">&gt; Create src/routes/passkey.ts with POST …</span></pre>
+      <ul class="clist">
+        <li>Select, press <span class="kbd">c</span>, type. The quote is attached for you.</li>
+        <li>Numbered notes in reading order: nothing to guess</li>
+        <li>Typed into the agent you pick, or copied</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── PLAYGROUND ───────────────────────── -->
+<section class="section" id="try">
+  <div class="section-head reveal">
+    <span class="eyebrow">Try it</span>
+    <h2>Grab the pen.<br><span class="dim">This is a working Redpen in your browser.</span></h2>
+    <p class="sub">Select any text in the reply and pick a mark, or click the document and use the keys: <span class="kbd">j</span> <span class="kbd">k</span> to move, <span class="kbd">c</span> comment, <span class="kbd">a</span> looks good, <span class="kbd">d</span> delete, <span class="kbd">S</span> send.</p>
+  </div>
+
+  <div class="pg reveal" id="pg">
+    <div class="pg-bar">
+      <div class="pg-dots"><i></i><i></i><i></i></div>
+      <div class="pg-tabs">
+        <span class="pg-tab"><svg class="ico-claude"><use href="#i-claude"/></svg>Claude Code <i class="sdot done"></i></span>
+        <span class="pg-tab active">Redpen</span>
+        <span class="pg-tab"><svg><use href="#i-pi"/></svg>π · lumen <i class="sdot done"></i></span>
+      </div>
+    </div>
+    <div class="pg-body">
+      <aside class="pg-browse">
+        <div class="pane-title">Browse</div>
+        <div class="seg"><span class="on">Replies</span><span>Files</span></div>
+        <div class="pg-sec">Agents</div>
+        <div class="pg-item on"><i class="sdot done"></i>Claude Code <em>1</em></div>
+        <div class="pg-item"><i class="sdot done"></i>Pi <em>3</em></div>
+        <div class="pg-sec">Replies</div>
+        <div class="pg-reply on"><small>08:00 PM · re: Now read docs…</small>This plan follows docs/plan.md…</div>
+        <div class="pg-reply"><small>07:58 PM · re: Look at src/auth…</small>Issuing: login.ts handles POST…</div>
+      </aside>
+
+      <section class="pg-doc-wrap">
+        <div class="pg-head">
+          <span class="pg-title"><svg class="red"><use href="#i-pen"/></svg>Redpen</span>
+          <div class="pg-actions">
+            <div class="target">
+              <button class="tbtn" id="pgTarget" data-k="t"><span class="dim">to</span> <span id="pgTargetName">Claude Code · 1</span><svg><use href="#i-chev"/></svg></button>
+              <div class="menu" id="pgMenu" hidden>
+                <div class="menu-h">Send to which agent?</div>
+                <button data-target="claude"><i class="sdot done"></i>Claude Code <em>1 · done</em></button>
+                <button data-target="pi"><i class="sdot done"></i>Pi <em>3 · done</em></button>
+                <button data-target="clip"><svg><use href="#i-copy"/></svg>Copy to the clipboard</button>
+              </div>
+            </div>
+            <button class="tbtn" id="pgCopy" data-k="Y"><svg><use href="#i-copy"/></svg>Copy</button>
+            <button class="tbtn solid" id="pgSend" data-k="S" disabled><svg><use href="#i-send"/></svg><span>Send</span></button>
+          </div>
+        </div>
+        <div class="pg-meta">Reply · 08:00 PM <span class="dim">· re: Now read docs/plan.md and plan passkey sign-in</span></div>
+        <div class="pg-doc" id="pgDoc" tabindex="0" aria-label="Agent reply. Select text or use j and k to move, then c, a or d.">
+          <div class="b p">This plan follows <code>docs/plan.md</code>, with two deviations. Steps 3 (24-hour TTL for passkey logins) and 5 (rewriting the magic-link flow) contradict the plan's own goal of leaving session issuance alone, so I dropped both. I also made attestation storage optional.</div>
+          <div class="b h">Changes</div>
+          <div class="b li" data-n="1">Add a migration under the db layer that creates the <code>credentials</code> table, plus a <code>db.credentials</code> accessor next to <code>db.sessions</code>.</div>
+          <div class="b li" data-n="2">Create <code>src/auth/passkey.ts</code> with <code>registrationOptions</code> and <code>verifyAssertion</code>, built on <code>@simplewebauthn/server</code>. It checks origin, RP ID, challenge and signature.</div>
+          <div class="b li" data-n="3">Add short-lived, single-use challenge storage (a <code>db.challenges</code> table with a 5-minute expiry) that <code>passkey.ts</code> reads and deletes on verify.</div>
+          <div class="b li" data-n="4">Create <code>src/routes/passkey.ts</code> with <code>POST /auth/passkey/options</code> and <code>POST /auth/passkey/verify</code>. On success, it calls <code>issueSession</code> and sets the <code>refresh</code> cookie.</div>
+          <div class="b li" data-n="5">Mount the new router wherever <code>login</code> is mounted. Add a registration endpoint that requires an existing session.</div>
+          <div class="b h">Risks</div>
+          <div class="b ul"><strong>Safari on iOS 16</strong> drops <code>residentKey: "preferred"</code>, so test discoverable-credential sign-in on a real device early.</div>
+          <div class="b ul"><strong>Challenge handling:</strong> a challenge that isn't single-use and expiring allows replay. <code>verify</code> must delete it before it checks the signature.</div>
+          <div class="b p">Do you want me to keep the 24-hour TTL for passkey logins, or leave session lifetimes unchanged?</div>
+        </div>
+        <div class="selbar" id="pgSelbar" hidden>
+          <button data-mark="comment"><svg class="y"><use href="#i-pen"/></svg>Comment <span class="kbd">c</span></button>
+          <button data-mark="approve"><svg class="g"><use href="#i-check"/></svg>Looks good <span class="kbd">a</span></button>
+          <button data-mark="strike"><svg class="r"><use href="#i-strike"/></svg>Delete <span class="kbd">d</span></button>
+        </div>
+        <div class="pg-foot"><span class="kbd">j</span><span class="kbd">k</span> move · <span class="kbd">v</span> select block · <span class="kbd">c</span><span class="kbd">a</span><span class="kbd">d</span> mark · <span class="kbd">x</span> remove · <span class="kbd">O</span> overall · <span class="kbd">S</span> send</div>
+      </section>
+
+      <aside class="pg-notes">
+        <div class="pane-title">Notes</div>
+        <div class="pg-notes-head"><svg class="red"><use href="#i-pen"/></svg><span id="pgCount">Notes · 0</span><button class="tbtn sm" id="pgClear" hidden>Clear all</button></div>
+        <div class="pg-list" id="pgList">
+          <div class="pg-empty" id="pgEmpty">
+            <svg><use href="#i-note"/></svg>
+            <p>No notes yet.</p>
+            <p class="dim">Select a passage in the reply, then pick <b class="y">Comment</b>, <b class="g">Looks good</b> or <b class="r">Delete</b>.</p>
+            <button class="tbtn" id="pgDemo">▶ Show me</button>
+          </div>
+        </div>
+        <label class="pg-overall">
+          <span><svg><use href="#i-note"/></svg>Overall note <span class="kbd">O</span></span>
+          <textarea id="pgOverall" rows="2" placeholder="Good direction. Update the plan, then wait for my go."></textarea>
+        </label>
+      </aside>
+    </div>
+
+    <div class="pg-term" id="pgTerm" hidden>
+      <div class="pg-term-bar"><span><svg class="ico-claude"><use href="#i-claude"/></svg><span id="pgTermName">Claude Code</span> <span class="dim">· ~/lumen</span></span><button class="iconbtn" id="pgTermClose" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+      <pre class="pg-term-out" id="pgTermOut"></pre>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+</section>
+
+<!-- ───────────────────────── STATS ───────────────────────── -->
+<section class="stats">
+  <div class="stat reveal"><b data-count="3">3</b><span>kinds of marks</span></div>
+  <div class="stat reveal"><b>1</b><span>message back</span></div>
+  <div class="stat reveal"><b data-count="200">~200</b><span>languages highlighted</span></div>
+  <div class="stat reveal"><b>0</b><span>network calls of its own</span></div>
+</section>
+
+<!-- ───────────────────────── FEATURES ───────────────────────── -->
+<section class="section" id="features">
+  <div class="section-head reveal">
+    <span class="eyebrow">What it does</span>
+    <h2>A reviewer's desk,<br><span class="dim">right next to your agents.</span></h2>
+    <p class="sub">Redpen opens as a tab in your Herdr space, worktrees included. Three panes: what to review, the document, your notes.</p>
+  </div>
+
+  <div class="bento">
+    <article class="card wide reveal">
+      <div class="card-text"><span class="tag y"><svg><use href="#i-pen"/></svg>Replies</span><h3>Mark up an agent's reply</h3><p>The space's agents, their last 25 replies, each one as a document. Comment, looks good or delete, right on the passage.</p></div>
+      <div class="shot"><img loading="lazy" src="img/m-replies.webp" width="1440" height="1024" alt="A reply with comments, a looks-good line and a struck-out step"></div>
+    </article>
+    <article class="card reveal">
+      <div class="card-text"><span class="tag"><svg><use href="#i-keys"/></svg>Select</span><h3>Select, then pick a mark</h3><p>Mouse, or vim keys: <span class="kbd">v</span> <span class="kbd">V</span> <span class="kbd">w</span> <span class="kbd">e</span> <span class="kbd">$</span>, then <span class="kbd">c</span>, <span class="kbd">a</span> or <span class="kbd">d</span>.</p></div>
+      <div class="shot"><img loading="lazy" src="img/m-select.webp" width="1440" height="1024" alt="Selecting text with the key hints for comment, looks good and delete"></div>
+    </article>
+    <article class="card reveal">
+      <div class="card-text"><span class="tag y"><svg><use href="#i-pen"/></svg>Inline</span><h3>Write the comment in place</h3><p>The editor opens under the last selected line and grows as you type. <span class="kbd">enter</span> saves.</p></div>
+      <div class="shot"><img loading="lazy" src="img/m-composer.webp" width="1440" height="1024" alt="The inline comment editor below a selected passage"></div>
+    </article>
+    <article class="card reveal">
+      <div class="card-text"><span class="tag g"><svg><use href="#i-check"/></svg>Code</span><h3>Review code line by line</h3><p>Syntax colours for about 200 languages, notes under their lines, struck lines in red.</p></div>
+      <div class="shot"><img loading="lazy" src="img/m-code.webp" width="1440" height="1024" alt="A TypeScript file with line notes"></div>
+    </article>
+    <article class="card reveal">
+      <div class="card-text"><span class="tag"><svg><use href="#i-note"/></svg>Markdown</span><h3>Preview or source</h3><p>Press <span class="kbd">o</span> to flip a Markdown file. The same notes show in both views.</p></div>
+      <div class="shot"><img loading="lazy" src="img/m-source.webp" width="1440" height="1024" alt="A Markdown plan in source view with notes"></div>
+    </article>
+    <article class="card wide full reveal">
+      <div class="card-text"><span class="tag r"><svg><use href="#i-send"/></svg>Send</span><h3>Send to any agent</h3><p>Pick any agent in the space with <span class="kbd">t</span>. <span class="kbd">S</span> types the feedback in as its next message. If it's busy or waiting at a question, Redpen asks first. <span class="kbd">Y</span> copies instead.</p></div>
+      <div class="shot"><img loading="lazy" src="img/m-picker.webp" width="1440" height="1024" alt="Choosing the agent to send the notes to"></div>
+    </article>
+  </div>
+</section>
+
+<!-- ───────────────────────── FLOW ───────────────────────── -->
+<section class="section flow">
+  <div class="section-head reveal">
+    <span class="eyebrow">See it in action</span>
+    <h2>From a plan to a revised plan.<br><span class="dim">Without retyping a single quote.</span></h2>
+  </div>
+  <div class="video-frame reveal">
+    <video id="flowVideo" muted loop playsinline preload="none" poster="img/flow-poster.webp" width="1200" height="750">
+      <source src="img/flow.mp4" type="video/mp4">
+    </video>
+    <ol class="flow-steps">
+      <li><b>1</b>Open Redpen<span class="kbd">⌘⇧A</span></li>
+      <li><b>2</b>Comment, approve, delete</li>
+      <li><b>3</b>Send<span class="kbd">S</span></li>
+      <li><b>4</b>The agent revises</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ───────────────────────── FILES ───────────────────────── -->
+<section class="section split" id="files">
+  <div class="split-text reveal">
+    <span class="eyebrow">Files mode · <span class="kbd">⌘⌥A</span></span>
+    <h2>Not just replies.<br><span class="dim">Your whole repository.</span></h2>
+    <p class="sub">The file tree on the left, the file in the middle, notes across files on the right. One review per repository, kept between sessions.</p>
+    <ul class="checks">
+      <li><svg><use href="#i-check"/></svg><span><b>Note on a whole file</b> with <span class="kbd">F</span>, or one overall note with <span class="kbd">O</span>.</span></li>
+      <li><svg><use href="#i-check"/></svg><span><b>Rounds.</b> Sent notes stay, marked <i>sent</i>. <span class="kbd">S</span> sends only what's new, <span class="kbd">R</span> starts a fresh round.</span></li>
+      <li><svg><use href="#i-check"/></svg><span><b>Live.</b> The tree and the open file follow changes on disk while the agent works.</span></li>
+      <li><svg><use href="#i-check"/></svg><span><b>Find anything</b> with <span class="kbd">⌘P</span>. Markdown, code, images.</span></li>
+    </ul>
+  </div>
+  <div class="split-media reveal">
+    <div class="tilt-r"><div class="window"><img loading="lazy" src="img/files.webp" width="2400" height="1500" alt="Files mode: the repository tree, a TypeScript file with line notes, and notes across files"></div></div>
+  </div>
+</section>
+
+<!-- ───────────────────────── KEYS ───────────────────────── -->
+<section class="section" id="keys">
+  <div class="section-head reveal">
+    <span class="eyebrow">Keyboard first</span>
+    <h2>Your hands stay on the keys.<br><span class="dim">Hold <span class="kbd big">?</span> to see them.</span></h2>
+    <p class="sub">Vim-style keys for everything, every key rebindable. Holding <span class="kbd">?</span> in a pane shows its keys next to what they change. It works on this page too: try it.</p>
+  </div>
+  <div class="keys-grid">
+    <div class="keys-card reveal">
+      <h4>Anywhere</h4>
+      <dl>
+        <dt><span class="kbd">3</span> <span class="kbd">4</span></dt><dd>document · notes</dd>
+        <dt><span class="kbd">t</span></dt><dd>choose the agent</dd>
+        <dt><span class="kbd">S</span> <span class="kbd">A</span></dt><dd>send · send all again</dd>
+        <dt><span class="kbd">Y</span></dt><dd>copy feedback</dd>
+        <dt><span class="kbd">O</span> <span class="kbd">R</span></dt><dd>overall note · new round</dd>
+        <dt><span class="kbd">⌘P</span></dt><dd>find a file</dd>
+      </dl>
+    </div>
+    <div class="keys-card reveal">
+      <h4>Document</h4>
+      <dl>
+        <dt><span class="kbd">j</span> <span class="kbd">k</span></dt><dd>block or line</dd>
+        <dt><span class="kbd">{</span> <span class="kbd">}</span></dt><dd>heading or paragraph</dd>
+        <dt><span class="kbd">/</span> <span class="kbd">n</span> <span class="kbd">N</span></dt><dd>search</dd>
+        <dt><span class="kbd y">c</span> <span class="kbd g">a</span> <span class="kbd r">d</span></dt><dd>comment · looks good · delete</dd>
+        <dt><span class="kbd">F</span> <span class="kbd">o</span></dt><dd>file note · source/preview</dd>
+        <dt><span class="kbd">v</span> <span class="kbd">V</span></dt><dd>select · select lines</dd>
+      </dl>
+    </div>
+    <div class="keys-card reveal">
+      <h4>Lists &amp; notes</h4>
+      <dl>
+        <dt><span class="kbd">m</span> <span class="kbd">Tab</span></dt><dd>replies/files · agents/replies</dd>
+        <dt><span class="kbd">gg</span> <span class="kbd">G</span></dt><dd>top · bottom</dd>
+        <dt><span class="kbd">h</span> <span class="kbd">l</span></dt><dd>close · open folder</dd>
+        <dt><span class="kbd">enter</span></dt><dd>open · go to note</dd>
+        <dt><span class="kbd">e</span> <span class="kbd">x</span></dt><dd>edit · remove note</dd>
+        <dt><span class="kbd">q</span></dt><dd>back to your tab</dd>
+      </dl>
+    </div>
+    <div class="keys-card code reveal">
+      <div><h4>~/.config/redpen/config.toml</h4><p>Change any key. Action names live in <code>keymap.js</code>; <span class="kbd">?</span> shows the keys in force and any mistake in the file.</p></div>
+<pre><span class="c-k">replies</span> = <span class="c-n">25</span>              <span class="c-c"># how many replies to list</span>
+
+<span class="c-h">[keys]</span>
+<span class="c-k">send</span> = <span class="c-s">"ctrl-s"</span>           <span class="c-c"># one key</span>
+<span class="c-k">down</span> = [<span class="c-s">"j"</span>, <span class="c-s">"down"</span>]      <span class="c-c"># or several</span>
+<span class="c-k">top</span>  = <span class="c-s">"g g"</span>              <span class="c-c"># a sequence</span></pre>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── THEMES ───────────────────────── -->
+<section class="section" id="themes">
+  <div class="section-head reveal">
+    <span class="eyebrow">Looks</span>
+    <h2>No colours of its own.<br><span class="dim">It wears your theme.</span></h2>
+    <p class="sub">Redpen follows your Herdr theme, light or dark, and recolours the moment you switch: file icons, syntax, code blocks and the marks. Pick one below. <span class="hand">this page does it too ↓</span></p>
+  </div>
+  <div class="themes reveal">
+    <div class="theme-pills" id="themePills" role="tablist">
+      <button data-t="rose-pine" class="on"><i style="--a:#191724;--b:#eb6f92;--c:#c4a7e7"></i>Rosé Pine</button>
+      <button data-t="tokyo-night"><i style="--a:#1a1b26;--b:#f7768e;--c:#7aa2f7"></i>Tokyo Night</button>
+      <button data-t="catppuccin-mocha"><i style="--a:#1e1e2e;--b:#f38ba8;--c:#cba6f7"></i>Catppuccin Mocha</button>
+      <button data-t="catppuccin-latte"><i style="--a:#eff1f5;--b:#d20f39;--c:#8839ef"></i>Catppuccin Latte</button>
+      <button data-t="rose-pine-dawn"><i style="--a:#faf4ed;--b:#b4637a;--c:#907aa9"></i>Rosé Pine Dawn</button>
+      <button data-t="tokyo-night-day"><i style="--a:#e1e2e7;--b:#f52a65;--c:#2e7de9"></i>Tokyo Night Day</button>
+    </div>
+    <div class="theme-stage window">
+      <img id="themeImg" loading="lazy" src="img/themes/rose-pine.webp" width="2000" height="1250" alt="Redpen in the Rosé Pine theme">
+      <img id="themeImg2" class="fade" alt="" aria-hidden="true">
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── AGENTS ───────────────────────── -->
+<section class="section" id="agents">
+  <div class="section-head reveal">
+    <span class="eyebrow">Which agents</span>
+    <h2>Works with the agents you run.</h2>
+  </div>
+  <div class="agents">
+    <div class="agent reveal"><div class="agent-ico"><svg><use href="#i-claude"/></svg></div><h3>Claude Code</h3><p>Replies come from its session file, found exactly through the agent's process.</p><span class="tag g">exact</span></div>
+    <div class="agent reveal"><div class="agent-ico"><svg><use href="#i-pi"/></svg></div><h3>Pi</h3><p>Exact through Redpen's tiny Pi extension, installed with Redpen when Pi is on the machine.</p><span class="tag g">exact</span></div>
+    <div class="agent reveal"><div class="agent-ico"><svg><use href="#i-bot"/></svg></div><h3>Any other agent</h3><p>Codex, Gemini, opencode, your own: the terminal's recent text becomes one reply.</p><span class="tag">terminal text</span></div>
+  </div>
+</section>
+
+<!-- ───────────────────────── INSTALL ───────────────────────── -->
+<section class="section" id="install">
+  <div class="install reveal">
+    <div class="install-text">
+      <span class="eyebrow">Install</span>
+      <h2>Thirty seconds.<br><span class="dim">Then press <span class="kbd big">⌘⇧A</span>.</span></h2>
+      <p class="sub">Requires the <a href="https://herdr.dev">Herdr</a> desktop app on macOS or Linux. The installer downloads the release for your machine, copies the mods into your Herdr home and binds the keys if they're free. Your keys.json is backed up first; a key you already use is never replaced.</p>
+      <div class="opts">
+        <code>--key &lt;key&gt;</code><code>--files-key &lt;key&gt;</code><code>--no-key</code><code>--no-pi</code><code>--ref v0.3.5</code><code>--uninstall</code>
+      </div>
+    </div>
+    <div class="install-box">
+      <div class="itabs" role="tablist">
+        <button class="on" data-tab="agent">Ask your agent</button>
+        <button data-tab="shell">Shell</button>
+        <button data-tab="dev">From source</button>
+      </div>
+      <div class="ipanel on" data-panel="agent">
+        <div class="term big">
+          <div class="term-line"><svg class="ico-claude"><use href="#i-claude"/></svg> <span class="dim">Claude Code · ~/.config/herdr-app</span></div>
+          <div class="term-line"><span class="t-prompt">&gt;</span> <span class="typed" data-text="Add the mod at github.com/ECaxala/herdr-redpen"></span><span class="caret"></span></div>
+        </div>
+        <button class="btn btn-ghost btn-sm copy-btn" data-copy="Add the mod at github.com/ECaxala/herdr-redpen"><svg><use href="#i-copy"/></svg>Copy prompt</button>
+      </div>
+      <div class="ipanel" data-panel="shell">
+        <div class="term big">
+          <div class="term-line"><span class="t-prompt">$</span> curl -fsSL https://raw.githubusercontent.com/<wbr>ECaxala/herdr-redpen/main/install.sh | sh</div>
+          <div class="term-line dim">==> redpen v0.3.5 (aarch64-apple-darwin)</div>
+          <div class="term-line dim">==> mods/redpen, redpen-messages, redpen-files, redpen-card</div>
+          <div class="term-line"><span class="g">✓</span> cmd-shift-a opens redpen-messages</div>
+          <div class="term-line"><span class="g">✓</span> cmd-alt-a opens redpen-files</div>
+        </div>
+        <button class="btn btn-ghost btn-sm copy-btn" data-copy="curl -fsSL https://raw.githubusercontent.com/ECaxala/herdr-redpen/main/install.sh | sh"><svg><use href="#i-copy"/></svg>Copy command</button>
+      </div>
+      <div class="ipanel" data-panel="dev">
+        <div class="term big">
+          <div class="term-line"><span class="t-prompt">$</span> git clone https://github.com/ECaxala/herdr-redpen</div>
+          <div class="term-line"><span class="t-prompt">$</span> cd herdr-redpen</div>
+          <div class="term-line"><span class="t-prompt">$</span> REDPEN_SRC=$PWD sh install.sh</div>
+          <div class="term-line dim"># builds the Rust engine, installs, runs herdr-app check</div>
+        </div>
+        <button class="btn btn-ghost btn-sm copy-btn" data-copy="git clone https://github.com/ECaxala/herdr-redpen &amp;&amp; cd herdr-redpen &amp;&amp; REDPEN_SRC=$PWD sh install.sh"><svg><use href="#i-copy"/></svg>Copy commands</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── PRIVACY ───────────────────────── -->
+<section class="section" id="privacy">
+  <div class="privacy reveal">
+    <div class="privacy-ico"><svg><use href="#i-shield"/></svg></div>
+    <div>
+      <h3>Local. Quiet. Yours.</h3>
+      <p>Redpen makes no network calls of its own. It only downloads an image when a Markdown file you open links to one on the web. It runs <code>hc</code>, <code>git</code>, <code>sh</code> and a clipboard tool, reads your agents' session files and the repository you open, and writes only under Herdr's <code>data/redpen/</code>.</p>
+    </div>
+    <ul class="privacy-list">
+      <li><svg><use href="#i-check"/></svg>No telemetry</li>
+      <li><svg><use href="#i-check"/></svg>No account</li>
+      <li><svg><use href="#i-check"/></svg>Rust engine, MIT</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ───────────────────────── FINAL CTA ───────────────────────── -->
+<section class="final">
+  <div class="final-inner reveal">
+    <div class="final-pen"><svg><use href="#i-pen"/></svg></div>
+    <h2>Stop retyping quotes.<br><span class="scribble final-scribble">Start marking up.<svg viewBox="0 0 420 40" preserveAspectRatio="none" aria-hidden="true"><path d="M6 24 C 90 14, 170 32, 250 18 S 370 14, 414 20"/></svg></span></h2>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#install">Install Redpen</a>
+      <a class="btn btn-ghost" href="https://github.com/ECaxala/herdr-redpen"><svg><use href="#i-github"/></svg> View source</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div><span class="brand-mark sm"><svg><use href="#i-pen"/></svg></span> Redpen · MIT · made for <a href="https://herdr.dev">Herdr</a></div>
+  <div class="foot-links">
+    <a href="https://github.com/ECaxala/herdr-redpen">GitHub</a>
+    <a href="https://github.com/ECaxala/herdr-redpen/blob/main/CHANGELOG.md">Changelog</a>
+    <a href="https://github.com/ECaxala/herdr-redpen/releases">Releases</a>
+    <a href="https://github.com/ECaxala/herdr-redpen/issues">Issues</a>
+  </div>
+  <div class="foot-small dim">File icons from Material Icon Theme (MIT), interface icons from Lucide (ISC). Press <span class="kbd">t</span> to change this page's theme.</div>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

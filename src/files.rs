@@ -220,7 +220,8 @@ pub fn file(root: &str, rel: &str, source: bool) -> Result<Value> {
         return Ok(with(json!({ "kind": "binary" })));
     }
     let text = String::from_utf8_lossy(&bytes).into_owned();
-    if MARKDOWN.contains(&ext.as_str()) && !source && text.len() <= MAX_RENDERED {
+    let can_preview = MARKDOWN.contains(&ext.as_str()) && text.len() <= MAX_RENDERED;
+    if can_preview && !source {
         let blocks = blocks::blocks(&text);
         let dir = path.parent().unwrap_or(Path::new(root));
         let pictures: serde_json::Map<String, Value> = blocks
@@ -243,7 +244,7 @@ pub fn file(root: &str, rel: &str, source: bool) -> Result<Value> {
         )
     };
     Ok(with(
-        json!({ "kind": "code", "lang": lang, "lines": lines, "classes": highlight::CLASSES, "text": text }),
+        json!({ "kind": "code", "lang": lang, "lines": lines, "classes": highlight::CLASSES, "text": text, "can_preview": can_preview }),
     ))
 }
 
@@ -258,6 +259,24 @@ mod tests {
         let spread = score(&q, "packages/lib/a/n.md").unwrap_or(0);
         assert!(name > spread, "{name} > {spread}");
         assert_eq!(score(&q, "docs/readme.md"), None);
+    }
+
+    #[test]
+    fn only_renderable_markdown_offers_a_preview_in_source() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().to_string_lossy();
+        let root = path.as_ref();
+        std::fs::write(dir.path().join("notes.mdc"), "# Notes")?;
+        std::fs::write(dir.path().join("large.md"), "x".repeat(MAX_RENDERED + 1))?;
+        std::fs::write(dir.path().join("notes.txt"), "# Notes")?;
+
+        assert_eq!(file(root, "notes.mdc", false)?["kind"], "markdown");
+        let source = file(root, "notes.mdc", true)?;
+        assert_eq!(source["kind"], "code");
+        assert_eq!(source["can_preview"], true);
+        assert_eq!(file(root, "large.md", false)?["can_preview"], false);
+        assert_eq!(file(root, "notes.txt", true)?["can_preview"], false);
+        Ok(())
     }
 
     #[test]

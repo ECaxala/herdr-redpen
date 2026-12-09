@@ -8,6 +8,7 @@ import { alpha, icon, isMark, kindLook, markIcon } from "./ui.js";
 import { visibleText } from "./cursor.js";
 import { KINDS } from "./feedback.js";
 import { codeBlockView } from "./code.js";
+import { previewNotes } from "./markdown.js";
 
 export function noteColor(kind, t) {
   if (kind === "approve") return alpha(t.ansi2, "38");
@@ -23,6 +24,7 @@ export function documentBody(v, t) {
   if (doc.error) return div().p(16).text_size(12.5).text_color(t.blocked).child(doc.error);
   const notes = v.docNotes();
   const fileNotes = notes.filter((n) => n.kind === "file");
+  const byBlock = previewNotes(doc.blocks, notes);
   // Direct children, so scroll_to_item(docOffset + block) reveals a block.
   const lead = [
     ...(doc.banner ? [div().mb(8).px(8).py(5).rounded(5).bg(alpha(t.ansi3, "1f")).text_size(11.5).text_color(t.muted).child(doc.banner)] : []),
@@ -32,7 +34,7 @@ export function documentBody(v, t) {
   return v_flex().id("doc-scroll").size_full().overflow_y_scrollbar().track_scroll(v.docScroll)
     .px(20).py(14).gap(2).text_size(13.5).max_w(980)
     .children(lead)
-    .children(doc.blocks.map((b, i) => blockView(v, t, b, i, notes.filter((n) => n.block === i && n.kind !== "file"))));
+    .children(doc.blocks.map((b, i) => blockView(v, t, b, i, byBlock.get(i) ?? [])));
 }
 
 function blockView(v, t, b, i, notes) {
@@ -59,7 +61,7 @@ function blockView(v, t, b, i, notes) {
     if (v.match?.block === i) view = view.highlight_range(v.match.start, v.match.end, alpha(t.ansi3, "66"));
     body = view;
   }
-  const marks = notes.filter(isMark);
+  const marks = notes.filter((n) => !n.continuation && isMark(n));
   return v_flex().id(`blk-${i}`).relative()
     .child(h_flex().items_start().gap(8)
       .child(div().w(3).flex_none().self_stretch().rounded(2)
@@ -69,7 +71,7 @@ function blockView(v, t, b, i, notes) {
         .when(approved, (e) => e.bg(alpha(t.ansi2, "26")))
         .child(body))
       .when(marks.length > 0, (e) => e.child(h_flex().gap(4).pt(3).flex_none().children(marks.map((n) => markIcon(v, t, n))))))
-    .children(notes.filter((n) => !isMark(n)).map((n) => noteCard(v, t, n)));
+    .children(notes.filter((n) => !n.continuation && !isMark(n)).map((n) => noteCard(v, t, n)));
 }
 
 /**
@@ -86,7 +88,7 @@ export function coloredCode(v, b, i, notes) {
 export function noteCard(v, t, n) {
   const look = kindLook(n.kind, t);
   const label = n.text?.trim() || KINDS[n.kind]?.label || "";
-  const active = v.focus === 4 && v.noteCursor === v.notes().indexOf(n);
+  const active = v.focus === 4 && v.notes()[v.noteCursor]?.id === n.id;
   return h_flex().id(`card-${n.id}`).ml(11).my(4).px(8).py(6).gap(8).items_start().rounded(6)
     .border_1().border_color(active ? t.accent : alpha(look.color, "66")).bg(alpha(look.color, "12"))
     .cursor_pointer().hover((s) => s.bg(alpha(look.color, "22")))

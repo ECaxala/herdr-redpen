@@ -9,6 +9,7 @@ import { engine, errorText } from "./engine.js";
 import { alpha, icon } from "./ui.js";
 import { iconColor } from "./colors.js";
 import { LAYERS } from "./icon-layers.js";
+import { markdownLines } from "./markdown.js";
 
 /**
  * A file or folder icon, 14 px. `v.icons` is config.toml's `icons`: "theme"
@@ -135,8 +136,10 @@ export function saveReview(v, cx) {
 /** Opens a file; `keep`: the same file read again (it changed): cursor and scroll stay. */
 export async function openFile(v, rel, cx, { source = false, keep = false } = {}) {
   const f = v.files;
+  const request = (v.fileRequest = {});
   try {
     const file = await engine("file", ["--root", f.root, "--path", rel, ...(source ? ["--source"] : [])]);
+    if (v.files !== f || v.fileRequest !== request) return false;
     const doc = (v.docs.files = toDoc(file, source));
     const last = Math.max(0, (doc.view === "code" ? doc.lines.length : doc.blocks.length) - 1);
     v.cursor = keep ? Math.min(v.cursor, last) : 0;
@@ -150,13 +153,15 @@ export async function openFile(v, rel, cx, { source = false, keep = false } = {}
     }
     saveReview(v, cx);
   } catch (e) {
+    if (v.files !== f || v.fileRequest !== request) return false;
     v.docs.files = { kind: "file", path: rel, error: errorText(e), blocks: [] };
   }
   cx.notify();
+  return !v.docs.files.error;
 }
 
 function toDoc(file, source) {
-  const base = { kind: "file", path: file.path, name: file.name, icon: file.icon, file, source };
+  const base = { kind: "file", path: file.path, name: file.name, icon: file.icon, file, source, canPreview: file.kind === "markdown" || file.can_preview === true };
   if (file.kind === "markdown") return { ...base, view: "md", blocks: file.blocks, images: file.images ?? {}, text: file.text };
   if (file.kind === "code") {
     const lines = file.lines;
@@ -188,11 +193,20 @@ export function reanchor(v) {
       changed = true;
     } else if (doc.view === "md" && n.view === "md") {
       const b = doc.blocks[n.block];
-      if (b && n.src != null && b.md.slice(n.start ?? 0, n.end ?? b.md.length) === n.src) { if (n.lost) { n.lost = false; changed = true; } continue; }
+      if (b && n.src != null && b.md.slice(n.start ?? 0, n.end ?? b.md.length) === n.src) {
+        const lines = markdownLines(b, n.start, n.end);
+        if (n.lost || n.line !== lines.line || n.end_line !== lines.end_line) {
+          Object.assign(n, lines, { lost: false });
+          changed = true;
+        }
+        continue;
+      }
       const k = n.src != null ? doc.blocks.findIndex((x) => x.md.includes(n.src)) : -1;
       if (k >= 0) {
         const at = doc.blocks[k].md.indexOf(n.src);
-        Object.assign(n, { block: k, start: n.start == null ? null : at, end: n.start == null ? null : at + n.src.length, line: doc.blocks[k].line, lost: false });
+        const start = n.start == null ? null : at;
+        const end = start == null ? null : start + n.src.length;
+        Object.assign(n, { block: k, start, end, ...markdownLines(doc.blocks[k], start, end), lost: false });
       } else n.lost = true;
       changed = true;
     }

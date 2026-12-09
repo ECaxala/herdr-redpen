@@ -22,6 +22,7 @@ import { ACTIONS, capOf, feed, keymap, keyOf } from "./keymap.js";
 import { filesFeedback, KINDS, replyFeedback } from "./feedback.js";
 import { first, move, visibleText } from "./cursor.js";
 import { documentBody, wholeBlock } from "./doc.js";
+import { blockAtLine, blockRange, markdownLines } from "./markdown.js";
 import { codeBody, linesNote, paragraph, rowOfLine } from "./code.js";
 import { agentName, agentsBody, loadReplies, repliesBody, spaceAgents } from "./messages.js";
 import { fileIcon, finder, loadDir, openFile, openFolder, reveal, rows as treeRows, saveReview as saveFilesReview, startFolder, treeBody } from "./files.js";
@@ -587,10 +588,8 @@ class Session {
 
   /** A note on part of a rendered block (or all of it, start null). */
   mdNote(b, i, start, end, quote) {
-    const before = start == null ? "" : b.md.slice(0, start);
-    const line = b.line + (before.match(/\n/g)?.length ?? 0);
-    const endLine = start == null ? b.end_line : line + (b.md.slice(start, end).match(/\n/g)?.length ?? 0);
-    return { ...this.noteBase(), view: "md", block: i, start, end, quote, src: start == null ? b.md : b.md.slice(start, end), line, end_line: endLine };
+    return { ...this.noteBase(), view: "md", block: i, start, end, quote,
+      src: start == null ? b.md : b.md.slice(start, end), ...markdownLines(b, start, end) };
   }
 
   openCard(note, at, cx) {
@@ -629,7 +628,10 @@ class Session {
     this.saveReview(cx);
   }
 
-  editNote(n, at, cx) { this.openCard({ ...n }, at, cx); }
+  editNote(n, at, cx) {
+    const saved = this.notes().find((x) => x.id === n.id);
+    if (saved) this.openCard({ ...saved }, at, cx);
+  }
 
   editOverall(at, cx) {
     if (!this.review) return;
@@ -668,27 +670,61 @@ class Session {
   }
 
   goToNote(n, cx) {
-    if (this.mode === "files" && this.doc?.path !== n.file) {
-      cx.spawn(async (cx) => {
-        await reveal(this, n.file, cx);
-        await openFile(this, n.file, cx, { source: n.view === "code" && /\.(md|markdown|mdx)$/i.test(n.file) });
-        this.scrollToNote(n);
-        cx.notify();
-      });
-      return;
+    if (this.mode === "files") {
+      const needsFile = this.doc?.path !== n.file;
+      const needsSource = this.doc?.view === "md" && n.view === "code" && !n.lost
+        && !this.doc.blocks.some((b) => blockRange(b, n.line, n.end_line ?? n.line));
+      if (needsFile || needsSource) {
+        cx.spawn(async (cx) => {
+          if (needsFile) await reveal(this, n.file, cx);
+          if (await openFile(this, n.file, cx, { source: n.view === "code" }) && this.mode === "files") {
+            this.scrollToNote(n);
+            cx.notify();
+          }
+        });
+        return;
+      }
     }
     this.scrollToNote(n);
     cx.notify();
   }
 
   scrollToNote(n) {
-    if (this.doc?.view === "code" && n.line != null) {
-      this.cursor = n.line - 1;
-      this.codeScroll.scroll_to_item(rowOfLine(this, this.cursor));
-    } else if (n.block != null) {
-      this.cursor = n.block;
-      this.docScroll.scroll_to_item((this.docOffset ?? 0) + n.block);
+    if (n.lost) return;
+    if (this.doc?.view === "code" && n.line != null) this.scrollToLine(n.line);
+    else if (n.view === "code" && n.line != null) this.scrollToLine(n.line);
+    else if (n.block != null && this.doc?.blocks?.[n.block]) this.scrollToBlock(n.block);
+  }
+
+  scrollToLine(line) {
+    const doc = this.doc;
+    if (doc?.view === "code" && doc.lines.length) {
+      this.cursor = Math.max(0, Math.min(doc.lines.length - 1, line - 1));
+      this.codeScroll.scroll_to_item(rowOfLine(this, this.cursor, true));
+    } else if (doc?.view === "md" && doc.blocks.length) {
+      this.scrollToBlock(blockAtLine(doc.blocks, line));
     }
+  }
+
+  scrollToBlock(block) {
+    this.cursor = block;
+    const lead = (this.doc.banner ? 1 : 0) + this.docNotes().filter((n) => n.kind === "file").length;
+    this.docScroll.scroll_to_item(lead + block);
+  }
+
+  toggleSource(cx) {
+    const doc = this.doc;
+    if (this.mode !== "files" || !doc?.canPreview) {
+      return this.say("Preview isn't available for this file.", "info", cx);
+    }
+    const source = doc.view === "md";
+    const line = source ? doc.blocks[this.cursor]?.line ?? 1 : this.cursor + 1;
+    cx.spawn(async (cx) => {
+      if (await openFile(this, doc.path, cx, { source }) && this.mode === "files") {
+        this.scrollToLine(line);
+        cx.notify();
+      }
+    });
   }
 
   // ---- sending ----
@@ -1017,19 +1053,14 @@ class Session {
       case "match_next": this.findNext(1, cx); return true;
       case "match_prev": this.findNext(-1, cx); return true;
       case "file_note": this.fileNote(cx); return true;
-      case "toggle_source": {
-        const doc = this.doc;
-        if (this.mode !== "files" || !doc || !/\.(md|markdown|mdx|mdc)$/i.test(doc.path)) { this.say("Rendered or source: for Markdown files.", "info", cx); return true; }
-        cx.spawn(async (cx) => openFile(this, doc.path, cx, { source: !doc.source }));
-        return true;
-      }
+      case "toggle_source": this.toggleSource(cx); return true;
     }
     return false;
   }
 
   codeAction(action, cx) {
     const doc = this.doc;
-    if (!doc?.lines?.length || this.commonDocAction(action, cx)) return;
+    if (this.commonDocAction(action, cx) || !doc?.lines?.length) return;
     const last = doc.lines.length - 1;
     const go = (l) => {
       this.cursor = Math.max(0, Math.min(last, l));
@@ -1216,13 +1247,20 @@ class Session {
       const at = doc.reply.at ? new Date(doc.reply.at).toLocaleString([], { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }) : "";
       return `Reply${at ? ` · ${at}` : ""}`;
     }
-    const how = doc.view === "code" ? (doc.source ? " · source" : ` · ${doc.lang ?? ""}`) : doc.view === "md" ? " · rendered" : "";
+    const how = doc.view === "code" && !doc.canPreview && doc.lang ? ` · ${doc.lang}` : "";
     return `${doc.path}${how}`;
   }
 
-  /** The selection bar in the document's title: what's selected and what can be done. */
+  /** The view toggle, or the actions for an active selection. */
   docExtra(t) {
-    if (!this.visual) return null;
+    if (!this.visual) {
+      if (!this.doc?.canPreview) return null;
+      return button("markdown-view", t, {
+        label: this.doc.view === "md" ? "Source" : "Preview",
+        cap: showKey(this.cap("toggle_source")),
+        onClick: (cx) => this.toggleSource(cx),
+      });
+    }
     const v = this.visual;
     const what = v.lines ? `lines ${Math.min(v.anchor, v.head) + 1}–${Math.max(v.anchor, v.head) + 1}` : "selection";
     const chip = (action, label, kind) => h_flex().id(`vx-${action}`).gap(4).items_center().cursor_pointer()

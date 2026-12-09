@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4
+
+- Markdown files have a **Preview** / **Source** button in the document header (`o`).
+  Annotations appear in both views without duplicating notes or changing the original anchor.
+
 ## 0.3.3
 
 - File and folder icons take the theme's colours: each icon is drawn as its colour layers, each tinted with the theme's

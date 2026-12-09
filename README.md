@@ -17,8 +17,10 @@ Redpen opens as a tab of its own, one per space, with two modes:
 - **Replies** (`cmd-shift-a`): the space's agents on the left, the last 25 replies of the
   chosen one below, the reply as a document in the middle.
 - **Files** (`cmd-alt-a`): the repository's file tree on the left (with file-type icons),
-  the file in the middle. Markdown is rendered (images included), or shown as source
-  (`o`); code is shown with syntax colours for about 200 languages.
+  the file in the middle. Use **Source** / **Preview** in the document header (or press `o`)
+  to switch a Markdown file between raw text and rendered Markdown. You can annotate in
+  either view, and the same notes appear in both. Source lines with no rendered content
+  are still available from the Notes pane. Code is shown with syntax colours for about 200 languages.
 
 In both:
 

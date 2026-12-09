@@ -9,6 +9,7 @@ import { MARK_GAP, MARK_STEP } from "./marks.js";
 import { noteColor } from "./doc.js";
 import { KINDS } from "./feedback.js";
 import { CLASSES, palette } from "./colors.js";
+import { sourceNotes } from "./markdown.js";
 
 const LINE = 20;
 const NOTE = 44;
@@ -50,7 +51,7 @@ export function codeRows(doc, notes) {
 
 export function codeBody(v, t) {
   const doc = v.doc;
-  const notes = v.docNotes();
+  const notes = sourceNotes(doc, v.docNotes());
   const rows = codeRows(doc, notes);
   v.codeRowsCache = rows;
   const colors = palette(t, v.syntaxColors);
@@ -115,8 +116,8 @@ function noteRow(v, t, n) {
 }
 
 /** The row index of a line, for scrolling. */
-export function rowOfLine(v, line) {
-  const rows = v.codeRowsCache ?? [];
+export function rowOfLine(v, line, fresh = false) {
+  const rows = fresh ? codeRows(v.doc, sourceNotes(v.doc, v.docNotes())) : v.codeRowsCache ?? [];
   const i = rows.findIndex((r) => r.line === line);
   return i < 0 ? line : i;
 }

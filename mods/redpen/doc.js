@@ -4,14 +4,15 @@
 // inside it. Drawn into section [3].
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
-import { alpha, icon, kindLook } from "./ui.js";
+import { alpha, icon, isMark, kindLook, markIcon } from "./ui.js";
 import { visibleText } from "./cursor.js";
 import { KINDS } from "./feedback.js";
 
 export function noteColor(kind, t) {
   if (kind === "approve") return alpha(t.ansi2, "38");
-  if (kind === "strike") return alpha(t.dim, "40");
-  return alpha(t.ansi1, "38");
+  if (kind === "strike") return alpha(t.ansi1, "30");
+  if (kind === "file") return alpha(t.ansi1, "38");
+  return alpha(t.ansi3, "38");
 }
 
 /** Section [3]'s body: `v` is the Redpen view. */
@@ -53,14 +54,19 @@ function blockView(v, t, b, i, notes) {
     body = view;
   }
   const whole = notes.filter((n) => n.start == null);
+  const struck = whole.some((n) => n.kind === "strike");
+  const approved = !struck && whole.some((n) => n.kind === "approve");
+  const marks = notes.filter(isMark);
   return v_flex().id(`blk-${i}`).relative()
     .child(h_flex().items_start().gap(8)
       .child(div().w(3).flex_none().self_stretch().rounded(2)
-        .bg(cursor ? t.accent : whole.length ? noteColor(whole[0].kind, t) : "#00000000"))
-      .child(div().flex_1().min_w(0).py(1)
-        .when(whole.some((n) => n.kind === "strike"), (e) => e.opacity(0.55))
-        .child(body)))
-    .children(notes.map((n) => noteCard(v, t, n)));
+        .bg(cursor ? t.accent : whole.length ? (struck ? t.ansi1 : noteColor(whole[0].kind, t)) : "#00000000"))
+      .child(div().flex_1().min_w(0).py(1).rounded(3)
+        .when(struck, (e) => e.line_through().text_color(t.ansi1).opacity(0.7))
+        .when(approved, (e) => e.bg(alpha(t.ansi2, "26")))
+        .child(body))
+      .when(marks.length > 0, (e) => e.child(h_flex().gap(4).pt(3).flex_none().children(marks.map((n) => markIcon(v, t, n))))))
+    .children(notes.filter((n) => !isMark(n)).map((n) => noteCard(v, t, n)));
 }
 
 /** A saved note under its block: kind icon, text, quote for whole-file notes. */

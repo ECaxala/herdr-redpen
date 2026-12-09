@@ -1,7 +1,7 @@
 {
   "place": "none",
   "title": "Redpen: agent replies",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "homepage": "https://github.com/ECaxala/herdr-redpen",
   "overlay": { "kind": "window", "width": 2, "height": 2, "frame": "none" }
 }

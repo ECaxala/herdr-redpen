@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- "Delete" marks strike their lines through in red, with the red pen at the end of the line, instead of a card underneath.
+- "Looks good" marks keep their lines green, with a check at the end of the line, instead of a card underneath.
+  Click either icon to edit the mark (giving it text turns it back into a card).
+- Comments are yellow (the theme's yellow): their highlight, card and pen icon.
+
 ## 0.3.0
 
 - The installer adds the Pi extension by itself when Pi is on the machine (`--no-pi` skips it).

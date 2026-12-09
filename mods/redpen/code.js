@@ -4,7 +4,7 @@
 // are rows of their own under their last line.
 import { div } from "gpui-kit";
 import { h_flex, v_flex, v_virtual_list, Scrollbar } from "gpui-base";
-import { alpha, icon, kindLook } from "./ui.js";
+import { alpha, icon, isMark, kindLook, markIcon } from "./ui.js";
 import { noteColor } from "./doc.js";
 import { KINDS } from "./feedback.js";
 
@@ -24,7 +24,7 @@ export function palette(t) {
 export function codeRows(doc, notes) {
   const after = new Map();
   for (const n of notes) {
-    if (n.kind === "file" || n.view !== "code" || n.lost) continue;
+    if (n.kind === "file" || n.view !== "code" || n.lost || isMark(n)) continue;
     const at = (n.end_line ?? n.line) - 1;
     if (!after.has(at)) after.set(at, []);
     after.get(at).push(n);
@@ -46,9 +46,19 @@ export function codeBody(v, t) {
   const classes = doc.file.classes ?? [];
   const width = String(doc.lines.length).length * 8 + 16;
   const shaded = new Map();
+  const struck = new Set();
+  const ends = new Map(); // last line → marks drawn at its end
   for (const n of notes) {
     if (n.view !== "code" || n.kind === "file" || n.lost) continue;
-    for (let l = n.line; l <= (n.end_line ?? n.line); l++) if (!shaded.has(l - 1)) shaded.set(l - 1, noteColor(n.kind, t));
+    for (let l = n.line; l <= (n.end_line ?? n.line); l++) {
+      if (n.kind === "strike") struck.add(l - 1);
+      else if (!shaded.has(l - 1)) shaded.set(l - 1, noteColor(n.kind, t));
+    }
+    if (isMark(n)) {
+      const at = (n.end_line ?? n.line) - 1;
+      if (!ends.has(at)) ends.set(at, []);
+      ends.get(at).push(n);
+    }
   }
   const sel = v.visual ? [Math.min(v.visual.anchor, v.visual.head), Math.max(v.visual.anchor, v.visual.head)] : null;
   const fileNotes = notes.filter((n) => n.kind === "file");
@@ -65,11 +75,17 @@ export function codeBody(v, t) {
           const l = r.line;
           const cursor = v.focus === 3 && v.cursor === l;
           const inSel = sel && l >= sel[0] && l <= sel[1];
+          const strike = struck.has(l);
+          const marks = ends.get(l) ?? [];
           out.push(h_flex().h(LINE).items_center()
             .bg(inSel ? alpha(t.accent, "40") : shaded.get(l) ?? (cursor ? alpha(t.accent, "1c") : "#00000000"))
             .child(div().w(width).flex_none().pr(8).text_right().text_color(cursor ? t.foreground : t.dim).text_size(11.5).child(String(l + 1)))
-            .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap()
-              .children(doc.lines[l].map(([text, c]) => div().flex_none().text_color(colors[classes[c]] ?? t.foreground).child(text.replace(/\t/g, "    "))))));
+            .child(h_flex().min_w(0).overflow_hidden().whitespace_nowrap()
+              .when(strike, (e) => e.line_through().opacity(0.75))
+              .children(doc.lines[l].map(([text, c]) => div().flex_none().text_color(strike ? t.ansi1 : colors[classes[c]] ?? t.foreground)
+                .when(strike, (e) => e.line_through()).child(text.replace(/\t/g, "    ")))))
+            .when(marks.length > 0, (e) => e.child(h_flex().ml(8).gap(4).flex_none().children(marks.map((n) => markIcon(v, t, n)))))
+            .child(div().flex_1()));
         }
         return out;
       }).track_scroll(v.codeScroll).on_item_click((key, cx) => v.codeClick(key, cx)))

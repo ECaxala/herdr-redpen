@@ -23,10 +23,22 @@ export const alpha = (color, aa) => (/^#[0-9a-f]{6}$/i.test(color) ? color + aa 
 export function kindLook(kind, t) {
   switch (kind) {
     case "approve": return { color: t.ansi2, icon: "check" };
-    case "strike": return { color: t.dim, icon: "strikethrough" };
+    case "strike": return { color: t.ansi1, icon: "strikethrough" };
     case "file": return { color: t.ansi1, icon: "file-text" };
-    default: return { color: t.ansi1, icon: "pen-line" };
+    default: return { color: t.ansi3, icon: "pen-line" };
   }
+}
+
+/** A quick mark (looks good / delete without text): drawn on its lines, not as a card. */
+export const isMark = (n) => (n.kind === "approve" || n.kind === "strike") && !n.text?.trim();
+
+/** The small icon a mark leaves at the end of its lines: a click edits it. */
+export function markIcon(v, t, n) {
+  const strike = n.kind === "strike";
+  return div().id(`mk-${n.id}`).flex_none().cursor_pointer().text_color(strike ? t.ansi1 : t.ansi2)
+    .hover((s) => s.opacity(0.7))
+    .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); v.editNote(n, e.position, cx); })
+    .child(icon(strike ? "pen-line" : "check", 13));
 }
 
 export function button(id, t, { label, iconName, primary, disabled, onClick, cap }) {

@@ -1,0 +1,65 @@
+{
+  "notes": [
+    {
+      "view": "md",
+      "start": 200,
+      "end": 217,
+      "state": "open",
+      "updated": 1796838043503,
+      "id": "demo0",
+      "block": 0,
+      "quote": "so I dropped both",
+      "src": "so I dropped both",
+      "line": 1,
+      "end_line": 1,
+      "kind": "comment",
+      "text": "Keep step 3: passkey logins get 24-hour sessions. That's the point of the plan."
+    },
+    {
+      "view": "md",
+      "block": 2,
+      "start": null,
+      "end": null,
+      "quote": "Add a migration under the db layer that creates the `credentials` table below, plus a `db.credentials` accessor next to `db.sessions` in `src/db`.",
+      "src": "1. Add a migration under the db layer that creates the `credentials` table below, plus a `db.credentials` accessor next to `db.sessions` in `src/db`.",
+      "line": 5,
+      "end_line": 5,
+      "id": "nmxgexryy1",
+      "kind": "approve",
+      "text": "",
+      "state": "open",
+      "updated": 1796837976538
+    },
+    {
+      "view": "md",
+      "block": 4,
+      "start": 20,
+      "end": 48,
+      "quote": "single-use challenge storage",
+      "src": "single-use challenge storage",
+      "line": 7,
+      "end_line": 7,
+      "id": "nmxgexs0z2",
+      "kind": "comment",
+      "text": "Use Redis with a 5-minute TTL instead of a new table.",
+      "state": "open",
+      "updated": 1796837976611
+    },
+    {
+      "view": "md",
+      "block": 5,
+      "start": null,
+      "end": null,
+      "quote": "Create `src/routes/passkey.ts` with `POST /auth/passkey/options` and `POST /auth/passkey/verify`. On success, it calls `issueSession` and sets the `refresh` cookie exactly as `src/routes/login.ts` does.",
+      "src": "4. Create `src/routes/passkey.ts` with `POST /auth/passkey/options` and `POST /auth/passkey/verify`. On success, it calls `issueSession` and sets the `refresh` cookie exactly as `src/routes/login.ts` does.",
+      "line": 8,
+      "end_line": 8,
+      "id": "nmxgexs1b3",
+      "kind": "strike",
+      "text": "",
+      "state": "open",
+      "updated": 1796837976623
+    }
+  ],
+  "overall": "Good direction. Update docs/plan.md with these changes and wait for my go before writing code."
+}

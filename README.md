@@ -1,14 +1,44 @@
-# Redpen
+<h1 align="center">Redpen</h1>
 
-**Mark up your agents' replies and your repository's files, then send the notes back.**
-A mod for the [Herdr](https://herdr.dev) desktop app.
+<p align="center">
+  <strong>Mark up what your agents wrote. Send it back in one message.</strong><br>
+  A review tab for the <a href="https://herdr.dev">Herdr</a> desktop app: agents' replies and your repository's files,
+  annotated like a reviewer with a red pen.
+</p>
 
-![Redpen](preview.png)
+<p align="center">
+  <a href="https://github.com/ECaxala/herdr-redpen/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ECaxala/herdr-redpen"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/ECaxala/herdr-redpen"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-informational">
+</p>
+
+<p align="center">
+  <a href="#see-it-in-action">demo</a> ·
+  <a href="#what-it-does">features</a> ·
+  <a href="#install">install</a> ·
+  <a href="#keyboard-first">keys</a> ·
+  <a href="#looks">themes</a> ·
+  <a href="#privacy">privacy</a> ·
+  <a href="CHANGELOG.md">changelog</a>
+</p>
+
+![Redpen in Herdr: an agent's plan with comments, a struck-out step and a notes list](assets/hero.jpg)
 
 Your agent wrote a plan, an answer or a file. You agree with most of it, but not with
 step 3, you want step 5 gone, and you have a question about the last paragraph. Instead
 of retyping quotes into the prompt, open Redpen: select the passages, mark them, and
 **Send** hands the agent all your notes as one numbered message.
+
+- **Right where you work.** Redpen is a tab in your Herdr space, next to your agents and terminals, worktrees included.
+- **Three kinds of marks.** *Comment*, *Looks good* or *Delete*, on a word, a line, a block or a whole file.
+- **Replies and files.** Annotate Claude Code's and Pi's answers (any other agent's terminal text too), or any file in the repository: Markdown, code, images.
+- **One message back.** Numbered notes in reading order, typed into the agent you choose, or copied to the clipboard.
+- **Keyboard first.** Vim-style keys for everything, every key rebindable. The mouse works too.
+- **Your theme.** Code, icons and marks take the colours of whatever theme Herdr shows.
+
+## See it in action
+
+![From a plan in Claude Code to a revised plan: open Redpen, comment, delete, approve, send](assets/flow.gif)
 
 ## What it does
 
@@ -21,6 +51,8 @@ Redpen opens as a tab of its own, one per space, with two modes:
   to switch a Markdown file between raw text and rendered Markdown. You can annotate in
   either view, and the same notes appear in both. Source lines with no rendered content
   are still available from the Notes pane. Code is shown with syntax colours for about 200 languages.
+
+![Files mode: the repository tree, a TypeScript file with line notes, and notes across files](assets/files.jpg)
 
 In both:
 
@@ -35,6 +67,8 @@ In both:
 - **Send** (`S`) types the feedback into the agent as its next message. If the agent is
   working or waiting at a question, Redpen asks first. **Copy** (`Y`) puts the same text on
   the clipboard.
+
+![Six parts of Redpen: marking a reply, selecting, the inline comment, code review, Markdown source, choosing the agent](assets/sections.jpg)
 
 Notes are kept:
 
@@ -93,7 +127,21 @@ down = ["j", "down"]      # or several
 top = "g g"               # a sequence
 ```
 
-Looks follow the Herdr layout's theme; three settings change them:
+Action names are in [`mods/redpen/keymap.js`](mods/redpen/keymap.js); `?` shows the keys
+in force and any mistake in the file. Herdr's own key commands also reach Redpen:
+`"mod:redpen": { "ctrl-s": "redpen.send" }` in `keys.json`, or
+`herdr-app do redpen.key:j` from a shell.
+
+### Looks
+
+Redpen has no colours of its own: it follows the Herdr layout's theme, light or dark, and
+recolours the moment you switch. File icons, syntax colours, code blocks in replies and the
+marks themselves all come from the theme; pale colours on light themes are darkened until
+they stay readable.
+
+![The same review in Rosé Pine, Tokyo Night, Catppuccin Mocha, Catppuccin Latte, Rosé Pine Dawn and Tokyo Night Day](assets/themes.jpg)
+
+Three settings in `~/.config/redpen/config.toml` change the looks:
 
 ```toml
 icons = "theme"           # file icons in the theme's colours; "original" (Material's) or "mono"
@@ -103,11 +151,6 @@ code_blocks = "color"     # code blocks in Markdown coloured like code; "plain" 
 keyword = "ansi1"         # plain, keyword, string, comment, function, type, number, constant,
 comment = "#7f849c"       # operator, punctuation, tag, attr, variable, heading
 ```
-
-Action names are in [`mods/redpen/keymap.js`](mods/redpen/keymap.js); `?` shows the keys
-in force and any mistake in the file. Herdr's own key commands also reach Redpen:
-`"mod:redpen": { "ctrl-s": "redpen.send" }` in `keys.json`, or
-`herdr-app do redpen.key:j` from a shell.
 
 ### Which agents
 
@@ -178,7 +221,8 @@ cargo test && node --test test/*.test.mjs        # engine and mod tests
 ```
 
 The mods hot-reload when the installer copies them. `RECIPE.md` describes the whole mod
-for an agent building it from scratch.
+for an agent building it from scratch. The pictures in this README are rebuilt by
+[`tools/screenshots/`](tools/screenshots/README.md) in a throwaway Herdr window.
 
 ## License
 

@@ -1,0 +1,108 @@
+{
+  "root": "@ROOT@",
+  "round": {
+    "n": 1,
+    "started": 1796838104544,
+    "overall": "Fix refresh rotation first; passkeys will build on it.",
+    "notes": [
+      {
+        "file": "docs/plan.md",
+        "view": "md",
+        "block": 4,
+        "start": null,
+        "end": null,
+        "quote": "Add a `credentials` table with the public key, sign count and transports.",
+        "src": "1. Add a `credentials` table with the public key, sign count and transports.",
+        "line": 10,
+        "end_line": 10,
+        "id": "nmxgf13bk6",
+        "kind": "approve",
+        "text": "",
+        "state": "open",
+        "updated": 1796838131216
+      },
+      {
+        "file": "docs/plan.md",
+        "view": "md",
+        "block": 6,
+        "start": null,
+        "end": null,
+        "quote": "Raise the session TTL to 24 hours for passkey logins.",
+        "src": "3. Raise the session TTL to 24 hours for passkey logins.",
+        "line": 12,
+        "end_line": 12,
+        "id": "demoP3",
+        "kind": "comment",
+        "text": "Make it 12 hours, and keep 15 minutes for magic links.",
+        "state": "open",
+        "updated": 1796838131216
+      },
+      {
+        "file": "docs/plan.md",
+        "view": "md",
+        "block": 7,
+        "start": null,
+        "end": null,
+        "quote": "Store the attestation object for every registration.",
+        "src": "4. Store the attestation object for every registration.",
+        "line": 13,
+        "end_line": 13,
+        "id": "nmxgf13ce7",
+        "kind": "strike",
+        "text": "",
+        "state": "open",
+        "updated": 1796838131246
+      },
+      {
+        "file": "src/auth/session.ts",
+        "view": "code",
+        "line": 4,
+        "end_line": 4,
+        "quote": "export const SESSION_TTL = 15 * 60; // seconds",
+        "id": "nmxgf5yup0",
+        "kind": "comment",
+        "text": "Read this from SESSION_TTL in the environment; the README documents it.",
+        "state": "open",
+        "updated": 1796838358705
+      },
+      {
+        "file": "src/auth/session.ts",
+        "view": "code",
+        "line": 5,
+        "end_line": 5,
+        "quote": "export const REFRESH_TTL = 30 * 24 * 60 * 60;",
+        "id": "demoC5",
+        "kind": "strike",
+        "text": "",
+        "state": "open",
+        "updated": 1796838358705
+      },
+      {
+        "file": "src/auth/session.ts",
+        "view": "code",
+        "line": 15,
+        "end_line": 25,
+        "quote": "export async function issueSession(db: Db, userId: string): Promise<[Session, string]> {\n  const refresh = randomBytes(32).toString(\"base64url\");\n  const session: Session = {\n    id: crypto.randomUUID(),\n    userId,\n    expiresAt: new Date(Date.now() + SESSION_TTL * 1000),\n    refreshHash: hash(refresh),\n  };\n  await db.sessions.insert(session);\n  return [session, refresh];\n}",
+        "id": "nmxgf5z9k1",
+        "kind": "approve",
+        "text": "",
+        "state": "open",
+        "updated": 1796838359240
+      },
+      {
+        "file": "src/auth/session.ts",
+        "view": "code",
+        "line": 30,
+        "end_line": 33,
+        "quote": "  if (!found) {\n    await db.audit.write({ kind: \"refresh_reuse\", token: hash(token) });\n    return null;\n  }",
+        "id": "demoC30",
+        "kind": "comment",
+        "text": "Reuse must revoke the whole family, as the doc comment promises. Add a family_id to sessions.",
+        "state": "open",
+        "updated": 1796838358705
+      }
+    ]
+  },
+  "archive": [],
+  "last": "src/auth/session.ts"
+}

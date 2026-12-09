@@ -29,3 +29,6 @@ When changing it:
 - Try it in the app; `herdr-app do redpen.key:<key>` presses keys in a shown Redpen tab,
   `herdr-app shot` shows the window.
 - Redpen is its own product: no other annotation tool is named in code, docs or UI.
+- Screenshots: `assets/` (README) and `preview.png` (herdr.dev) are made by `tools/screenshots/`
+  (1-setup, 2-capture, 3-compose, 4-stop; see its README). It runs a throwaway Herdr with its own
+  core and home, so no personal spaces show. Rerun it when the UI changes visibly.

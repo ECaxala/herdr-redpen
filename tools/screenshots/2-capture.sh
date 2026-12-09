@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# 2-capture.sh: drive the demo window and take every raw shot into $DEMO/raw.
+# Needs 1-setup.sh first. Takes about five minutes; the window flickers (maximize/restore
+# forces fresh frames). The last part sends real feedback to Claude Code.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+herdr-app status >/dev/null 2>&1 || { echo "no demo window: run 1-setup.sh" >&2; exit 1; }
+
+LUMEN=$(space_id lumen)
+. "$DEMO/agents.env"                          # CLAUDE, PI, WORKTREE_PI from 1-setup.sh
+top() { k k k k k k k k k k k k; }            # cursor to the first block
+
+say "replies"
+app space.select --id "$LUMEN"
+app mod.open --name redpen-messages; sleep 3
+k 3; top; k a; sleep 1                        # Redpen writes the reply's draft ...
+notes reply all; k r; sleep 2                 # ... which gets the fixture's notes
+top
+shot replies
+k t;  shot picker;  k escape
+k j j j j j j v w w w w w w w; shot select
+k c;  shot composer; k escape; k escape
+
+say "hero (with an agent at work in a worktree)"
+top
+if [ -n "$WORKTREE_PI" ]; then
+  hc send "$WORKTREE_PI" "In src/auth/session.ts, implement refresh-token family revocation: add a familyId to Session, revoke the whole family on reuse, and add vitest tests. Keep the change small." >/dev/null
+fi
+sleep 6
+shot hero 0
+
+say "files"
+app mod.open --name redpen-files; sleep 3
+app pane.go --direction left; sleep 0.5
+k g g j l j l j l; sleep 1.5                  # src > auth > session.ts, opened
+shot code
+
+say "themes"
+for t in tokyo-night:dark catppuccin-mocha:dark catppuccin-latte:light rose-pine-dawn:light tokyo-night-day:light; do
+  theme "${t%%:*}" "${t##*:}"; shot "theme-${t%%:*}" 1.5
+done
+theme "$THEME" dark
+
+say "more of files"
+act find_file; shot finder; k escape
+app pane.go --direction left; sleep 0.5
+k g g l j l; sleep 1.5                        # docs > plan.md
+shot plan
+k o; shot source; k o
+
+say "the flow (gif frames); this sends real feedback to Claude Code"
+mkdir -p "$RAW/gif"
+frame() { shot "gif-$1" "${2:-0.5}" && mv "$RAW/gif-$1.png" "$RAW/gif/$1.png"; }
+app tab.select --index 1; sleep 1
+frame 01
+app mod.open --name redpen-messages; sleep 2
+notes reply none; k r; sleep 1.5; top
+frame 02
+k j j j j;                frame 03
+k c;                      frame 04
+k escape
+notes reply gif; k r; sleep 1.5; top; k j j j j
+frame 05
+k j d;                    frame 06
+k k k k a;                frame 07
+k t;                      frame 08
+k escape; sleep 0.3
+k S;                      frame 09 1.5
+sleep 5
+hc wait "$CLAUDE" --timeout 300 >/dev/null 2>&1 || true
+app tab.select --index 1; sleep 1
+frame 10
+
+say "raw shots in $RAW: run 3-compose.sh"

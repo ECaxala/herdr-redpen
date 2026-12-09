@@ -1122,7 +1122,8 @@ class Session {
         .child(this.footer(t, "list"));
     }
     if (view.part === "notes") {
-      return root.child(block("s4", t, { lead: icon("pen-line", 13), title: this.notesTitle(), active: this.focus === 4, body: notesBody(this, t), onFocus: focusOn(4) }))
+      return root.child(this.notesBar(t))
+        .child(block("s4", t, { title: this.notesTitle(), active: this.focus === 4, body: notesBody(this, t), onFocus: focusOn(4) }))
         .child(this.footer(t, "notes"));
     }
     return root
@@ -1224,6 +1225,12 @@ class Session {
       .child(button("send", t, { label: sendLabel, iconName: "send", primary: true, cap: this.peek === "doc" ? showKey(this.cap("send")) : null, disabled: !count && !this.confirm, onClick: (cx) => this.send(cx) }));
   }
 
+  /** Top of the notes pane: the same banner as the other two panes. */
+  notesBar(t) {
+    return h_flex().h(40).px(10).gap(6).items_center().flex_none().border_b_1().border_color(t.border).bg(t.chrome)
+      .child(div().text_color(t.ansi1).child(icon("pen-line", 15)));
+  }
+
   /** Top of the list pane: Replies | Files, as tall as the document's header. */
   modeBar(t) {
     const tab = (mode, label) => h_flex().id(`mode-${mode}`).h(24).px(10).items_center().rounded(5).cursor_pointer().text_size(12)
@@ -1233,7 +1240,7 @@ class Session {
       .child(label);
     return h_flex().h(40).px(10).gap(8).items_center().flex_none().border_b_1().border_color(t.border).bg(t.chrome)
       .child(div().text_color(t.ansi1).child(icon("pen-line", 15)))
-      .child(h_flex().gap(2).p(2).rounded(6).bg(t.surface)
+      .child(h_flex().gap(2).p(2).rounded(6).border_1().border_color(t.border)
         .child(tab("messages", "Replies"))
         .child(tab("files", "Files")))
       .when(this.peek === "list", (e) => e.child(keyCap(showKey(this.cap("switch_mode")), t)));

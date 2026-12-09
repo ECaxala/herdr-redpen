@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- The notes pane has the same 40 px banner as the list and document panes (just the red pen), so the three line up.
+- The Replies | Files switch sits on the banner's own colour (outlined) instead of a darker pill.
+
 ## 0.3.1
 
 - "Delete" marks strike their lines through in red, with the red pen at the end of the line, instead of a card underneath.

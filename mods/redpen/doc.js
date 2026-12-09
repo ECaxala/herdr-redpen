@@ -9,6 +9,7 @@ import { visibleText } from "./cursor.js";
 import { KINDS } from "./feedback.js";
 import { codeBlockView } from "./code.js";
 import { previewNotes } from "./markdown.js";
+import { composerView } from "./composer.js";
 
 export function noteColor(kind, t) {
   if (kind === "approve") return alpha(t.ansi2, "38");
@@ -21,12 +22,17 @@ export function noteColor(kind, t) {
 export function documentBody(v, t) {
   const doc = v.doc;
   if (!doc) return div().p(16).text_size(12.5).text_color(t.dim).child(v.docHint ?? "Nothing open.");
-  if (doc.error) return div().p(16).text_size(12.5).text_color(t.blocked).child(doc.error);
-  const notes = v.docNotes();
+  if (doc.error) return v_flex().p(16).gap(8).text_size(12.5)
+    .child(div().text_color(t.blocked).child(doc.error))
+    .when(!!v.composer, (e) => e.child(composerView(v, t, v.composer)));
+  const draft = v.composer;
+  const anchor = v.composerBlock();
+  const notes = v.docNotes().filter((n) => n.id !== draft?.note.id);
   const fileNotes = notes.filter((n) => n.kind === "file");
-  const byBlock = previewNotes(doc.blocks, notes);
-  // Direct children, so scroll_to_item(docOffset + block) reveals a block.
+  const byBlock = previewNotes(doc.blocks, draft ? [...notes, draft.note] : notes);
+  // Direct scroll children, including the composer itself so it can be revealed.
   const lead = [
+    ...(draft && anchor == null ? [composerView(v, t, draft)] : []),
     ...(doc.banner ? [div().mb(8).px(8).py(5).rounded(5).bg(alpha(t.ansi3, "1f")).text_size(11.5).text_color(t.muted).child(doc.banner)] : []),
     ...fileNotes.map((n) => noteCard(v, t, n)),
   ];
@@ -34,7 +40,11 @@ export function documentBody(v, t) {
   return v_flex().id("doc-scroll").size_full().overflow_y_scrollbar().track_scroll(v.docScroll)
     .px(20).py(14).gap(2).text_size(13.5).max_w(980)
     .children(lead)
-    .children(doc.blocks.map((b, i) => blockView(v, t, b, i, byBlock.get(i) ?? [])));
+    .children(doc.blocks.flatMap((b, i) => {
+      const row = blockView(v, t, b, i, byBlock.get(i) ?? []);
+      return draft && anchor === i ? [row, composerView(v, t, draft).ml(11).w_auto()
+        .on_size_change((size) => v.resizePreviewComposer(draft, size))] : [row];
+    }));
 }
 
 function blockView(v, t, b, i, notes) {
@@ -71,7 +81,7 @@ function blockView(v, t, b, i, notes) {
         .when(approved, (e) => e.bg(alpha(t.ansi2, "26")))
         .child(body))
       .when(marks.length > 0, (e) => e.child(h_flex().gap(4).pt(3).flex_none().children(marks.map((n) => markIcon(v, t, n))))))
-    .children(notes.filter((n) => !n.continuation && !isMark(n)).map((n) => noteCard(v, t, n)));
+    .children(notes.filter((n) => !n.continuation && !isMark(n) && n.id !== v.composer?.note.id).map((n) => noteCard(v, t, n)));
 }
 
 /**
@@ -92,11 +102,11 @@ export function noteCard(v, t, n) {
   return h_flex().id(`card-${n.id}`).ml(11).my(4).px(8).py(6).gap(8).items_start().rounded(6)
     .border_1().border_color(active ? t.accent : alpha(look.color, "66")).bg(alpha(look.color, "12"))
     .cursor_pointer().hover((s) => s.bg(alpha(look.color, "22")))
-    .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); v.editNote(n, e.position, cx); })
+    .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); v.editNote(n, cx); })
     .child(div().mt(2).text_color(look.color).child(icon(look.icon, 13)))
     .child(v_flex().flex_1().min_w(0).gap(2)
       .when(n.kind === "file", (e) => e.child(div().text_size(10.5).text_color(t.dim).child("Note on the whole file")))
-      .child(div().text_size(12.5).text_color(n.text?.trim() ? t.foreground : t.muted).child(label))
+      .child(div().whitespace_normal().text_size(12.5).text_color(n.text?.trim() ? t.foreground : t.muted).child(label))
       .when(n.state === "sent", (e) => e.child(div().text_size(10.5).text_color(t.dim).child("sent"))))
     .child(div().id(`del-${n.id}`).px(2).text_color(t.dim).hover((s) => s.text_color(t.foreground))
       .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); v.removeNote(n, cx); })

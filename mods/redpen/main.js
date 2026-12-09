@@ -12,17 +12,18 @@
 // Files mode: [1] the repository's tree, [3] the file, [4] the notes of the
 // review across files. The digits jump between sections, Tab cycles; every
 // action has keys (keymap.js, `?` shows them, ~/.config/redpen/config.toml
-// changes them). Selecting text opens the note card (mod redpen-card).
+// changes them). Selecting text opens the comment editor inline.
 // The engine (`bin/redpen`) reads, keeps notes and sends.
 import { View, div, image } from "gpui-kit";
-import { h_flex, v_flex, ScrollHandle, VirtualListScrollHandle, InputState, Input } from "gpui-base";
+import { h_flex, v_flex, ScrollHandle, VirtualListScrollHandle, InputState, Input, TextareaState } from "gpui-base";
 import { agents, checking, focused, nextCommand, notify, openOverlay, panes, props, run, settings, setShared, shared, spaces, theme, watchFolder } from "herdr";
 import { engine, errorText } from "./engine.js";
 import { ACTIONS, capOf, feed, keymap, keyOf } from "./keymap.js";
 import { filesFeedback, KINDS, replyFeedback } from "./feedback.js";
 import { first, move, visibleText } from "./cursor.js";
 import { documentBody, wholeBlock } from "./doc.js";
-import { blockAtLine, blockRange, markdownLines } from "./markdown.js";
+import { composerView } from "./composer.js";
+import { blockAtLine, blockRange, codeComposerLine, markdownLines, previewComposerBlock } from "./markdown.js";
 import { codeBody, linesNote, paragraph, rowOfLine } from "./code.js";
 import { agentName, agentsBody, loadReplies, repliesBody, spaceAgents } from "./messages.js";
 import { fileIcon, finder, loadDir, openFile, openFolder, reveal, rows as treeRows, saveReview as saveFilesReview, startFolder, treeBody } from "./files.js";
@@ -129,6 +130,7 @@ class Session {
     this.seenRequest = req && req.space === this.space && Date.now() - req.at < 10000 ? 0 : (req?.at ?? 0);
     this.seenCard = shared(CARD)?.at ?? 0;
     this.cardOpen = null;
+    this.composer = null;
     this.started = false;
   }
 
@@ -272,7 +274,7 @@ class Session {
     const newest = this.replies.get(address)?.found?.replies?.[0];
     const following = doc?.address === address && newest && doc.reply.id === newest.id;
     const review = this.reviews.messages;
-    const quiet = !review?.notes?.length && !review?.overall?.trim() && !this.cardOpen && !this.visual;
+    const quiet = !review?.notes?.length && !review?.overall?.trim() && !this.cardOpen && !this.composer && !this.visual;
     const entry = await loadReplies(this, address, cx, { force: true });
     const list = entry.found?.replies ?? [];
     if (following && quiet && list[0] && list[0].id !== doc.reply.id) {
@@ -315,7 +317,7 @@ class Session {
     }
     for (const dir of all ? [...f.children.keys()] : dirs) if (f.children.has(dir)) await loadDir(this, dir, cx);
     const open = this.docs.files;
-    if (open?.path && (all || rels.includes(open.path)) && !this.cardOpen && !this.visual) await openFile(this, open.path, cx, { source: open.source, keep: true });
+    if (open?.path && (all || rels.includes(open.path)) && !this.cardOpen && !this.composer && !this.visual) await openFile(this, open.path, cx, { source: open.source, keep: true });
     cx.notify();
   }
 
@@ -346,6 +348,7 @@ class Session {
 
   setMode(mode) {
     if (this.mode === mode) return;
+    this.closeComposer();
     this.mode = mode;
     this.visual = null;
     this.match = null;
@@ -406,6 +409,7 @@ class Session {
   }
 
   openReply(address, found, reply, cx) {
+    if (this.mode === "messages") this.closeComposer();
     const key = this.draftKey(address, found, reply);
     const banner = found.discovery === "folder" ? "Session guessed: the newest one in the agent's folder." :
       found.discovery === "screen" ? `The terminal's text${found.reason ? ` (${found.reason})` : ""}.` : null;
@@ -471,14 +475,15 @@ class Session {
   }
 
   codeClick(key, cx) {
+    if (this.composer) return;
     if (key.startsWith("n-")) {
       const n = this.docNotes().find((x) => `n-${x.id}` === key);
-      if (n) this.editNote(n, this.lastMouse?.position ?? null, cx);
+      if (n) this.editNote(n, cx);
       return;
     }
     const line = Number(key.slice(2));
     const mark = this.markAtClick(line);
-    if (mark) return this.editNote(mark, this.lastMouse?.position ?? null, cx);
+    if (mark) return this.editNote(mark, cx);
     this.focus = 3;
     if (this.lastMouse?.modifiers?.shift) this.visual = { lines: true, anchor: this.visual?.anchor ?? this.cursor, head: line };
     else this.visual = null;
@@ -572,7 +577,7 @@ class Session {
 
   /** A selection settled in block `i`: open the card beside it. */
   selected(i, s, cx) {
-    if (!s?.text?.trim() || !this.doc) return;
+    if (!s?.text?.trim() || !this.doc || this.composer) return;
     this.cursor = i;
     this.focus = 3;
     this.visual = null;
@@ -583,7 +588,7 @@ class Session {
       const at = b.md.indexOf(s.text);
       if (at >= 0) { start = at; end = at + s.text.length; }
     }
-    this.openCard({ id: newId(), kind: "comment", ...this.mdNote(b, i, start, end, s.text.trim()) }, s.position, cx);
+    this.openComposer({ id: newId(), kind: "comment", ...this.mdNote(b, i, start, end, s.text.trim()) }, cx);
   }
 
   /** A note on part of a rendered block (or all of it, start null). */
@@ -592,28 +597,116 @@ class Session {
       src: start == null ? b.md : b.md.slice(start, end), ...markdownLines(b, start, end) };
   }
 
-  openCard(note, at, cx) {
+  openComposer(note, cx) {
+    if (!this.doc || !this.review || this.cardOpen || this.composer) return;
+    const text = TextareaState.new({ placeholder: note.kind === "file" ? "Note on the whole file…" : "Write a comment…", value: note.text ?? "" });
+    text.set_auto_grow(1, 16);
+    const draft = { note, text, doc: this.doc, reveal: true };
+    this.composer = draft;
+    text.on("change", (_e, cx) => this.composerChanged(draft, cx));
+    text.on("submit", (e, cx) => { if (!e?.shift && this.composer === draft) this.finishComposer(true, cx); });
+    this.focus = 3;
+    this.visual = null;
+    this.match = null;
+    text.focus();
+    if (this.doc.view === "code") {
+      const line = codeComposerLine(this.doc, note);
+      if (line != null) {
+        this.cursor = line;
+        this.codeScroll.scroll_to_item(rowOfLine(this, line, true) + 1, "center");
+        cx.spawn(async (cx) => {
+          while (this.composer === draft) {
+            await cx.sleep(33);
+            if (this.composer !== draft) break;
+            const y = this.codeScroll.offset?.().y;
+            if (y !== draft.scrollY) { draft.scrollY = y; this.viewOf("doc")?.wake(); }
+          }
+        });
+      }
+    } else if (this.doc.view === "md") {
+      const block = this.composerBlock();
+      if (block != null) this.cursor = block;
+      this.docScroll.scroll_to_item(block == null ? 0 : (this.docOffset ?? 0) + block + 1);
+    }
+    cx.notify();
+  }
+
+  composerChanged(draft, cx) {
+    if (this.composer !== draft) return;
+    draft.reveal = true;
+    cx.notify();
+  }
+
+  codePaneWidth() { return (this.viewOf("doc")?.size?.width ?? 660) / (settings().zoom || 1); }
+
+  revealCodeComposer(draft, row, top, height, cx) {
+    if (this.composer !== draft || !draft.reveal) return;
+    draft.reveal = false;
+    const scroll = this.codeScroll;
+    const bottom = (scroll.offset?.().y ?? 0) + (scroll.viewport_size?.().height ?? 0);
+    if (top + height > bottom) {
+      scroll.scroll_to_item(row, "center");
+      cx.notify();
+    }
+  }
+
+  resizePreviewComposer(draft, size) {
+    if (this.composer !== draft) return;
+    const grew = size.height > (draft.previewHeight ?? 0);
+    draft.previewHeight = size.height;
+    if (!draft.reveal) return;
+    draft.reveal = false;
+    const block = this.composerBlock();
+    if (grew && block != null) this.docScroll.scroll_to_item(this.docRowOfBlock(block) + 1);
+  }
+
+  composerBlock() { return previewComposerBlock(this.doc?.blocks, this.composer?.note); }
+
+  docRowOfBlock(block) {
+    const anchor = this.composerBlock();
+    return (this.docOffset ?? 0) + block + (anchor != null && anchor < block ? 1 : 0);
+  }
+
+  closeComposer() {
+    const draft = this.composer;
+    if (!draft) return;
+    this.composer = null;
+    draft.text.blur();
+    draft.text.release();
+  }
+
+  finishComposer(save, cx) {
+    const draft = this.composer;
+    if (!draft) return;
+    const text = draft.text.value().trim();
+    if (save && !text) return;
+    this.closeComposer();
+    if (save && this.doc === draft.doc && this.review) {
+      const saved = { ...draft.note, text, state: "open", updated: Date.now() };
+      const i = this.review.notes.findIndex((n) => n.id === saved.id);
+      if (i >= 0) this.review.notes[i] = saved;
+      else this.review.notes.push(saved);
+      this.saveReview(cx);
+    }
+    this.takeKeyboard(cx);
+    cx.notify();
+  }
+
+  editOverall(at, cx) {
+    if (!this.review || this.composer) return;
+    const note = { id: newId(), text: this.review.overall ?? "" };
     this.cardOpen = note;
-    const where = note.kind === "overall" ? "Overall note" : note.kind === "file" ? `Note on ${note.file ?? "the file"}` : null;
     openOverlay({
       mod: "redpen-card", kind: at ? "popup" : "dialog", ...(at ? { at } : {}), width: 380, height: 230,
-      props: { space: this.space, id: note.id, kind: note.kind, quote: note.quote ?? "", text: note.text ?? "", where },
+      props: { space: this.space, id: note.id, kind: "overall", text: note.text, where: "Overall note" },
     });
     cx?.notify?.();
   }
 
   cardAnswered(card, cx) {
-    const note = this.cardOpen;
     this.cardOpen = null;
-    const review = this.review;
-    if (card.action === "save" && review) {
-      if (note.kind === "overall") review.overall = card.text.trim();
-      else {
-        const saved = { ...note, kind: card.kind, text: card.text.trim(), state: "open", updated: Date.now() };
-        const i = review.notes.findIndex((n) => n.id === note.id);
-        if (i >= 0) review.notes[i] = saved;
-        else review.notes.push(saved);
-      }
+    if (card.action === "save" && this.review) {
+      this.review.overall = card.text.trim();
       this.visual = null;
       this.saveReview(cx);
     }
@@ -628,20 +721,35 @@ class Session {
     this.saveReview(cx);
   }
 
-  editNote(n, at, cx) {
-    const saved = this.notes().find((x) => x.id === n.id);
-    if (saved) this.openCard({ ...saved }, at, cx);
-  }
-
-  editOverall(at, cx) {
-    if (!this.review) return;
-    this.openCard({ id: newId(), kind: "overall", text: this.review.overall ?? "" }, at, cx);
+  editNote(n, cx) {
+    const notes = this.notes();
+    const i = notes.findIndex((x) => x.id === n.id);
+    if (i < 0) return;
+    const saved = notes[i];
+    if (saved.kind === "approve" || saved.kind === "strike") {
+      this.noteCursor = i;
+      this.focus = 4;
+      this.visual = null;
+      this.takeKeyboard(cx);
+      return;
+    }
+    if (this.mode === "files" && saved.file !== this.doc?.path) {
+      cx.spawn(async (cx) => {
+        await reveal(this, saved.file, cx);
+        if (await openFile(this, saved.file, cx, { source: saved.view === "code" }) && this.mode === "files") {
+          const note = this.notes().find((n) => n.id === saved.id);
+          if (note) this.openComposer(note, cx);
+        }
+      });
+      return;
+    }
+    this.openComposer(saved, cx);
   }
 
   fileNote(cx) {
     if (this.mode !== "files" || !this.doc) return this.say("Notes on a whole file are for file reviews.", "info", cx);
     const have = this.docNotes().find((n) => n.kind === "file");
-    this.openCard(have ? { ...have } : { id: newId(), kind: "file", file: this.doc.path, view: "file", quote: "" }, null, cx);
+    this.openComposer(have ?? { id: newId(), kind: "file", file: this.doc.path, view: "file", quote: "" }, cx);
   }
 
   removeNote(n, cx) {
@@ -708,8 +816,7 @@ class Session {
 
   scrollToBlock(block) {
     this.cursor = block;
-    const lead = (this.doc.banner ? 1 : 0) + this.docNotes().filter((n) => n.kind === "file").length;
-    this.docScroll.scroll_to_item(lead + block);
+    this.docScroll.scroll_to_item(this.docRowOfBlock(block));
   }
 
   toggleSource(cx) {
@@ -870,6 +977,10 @@ class Session {
 
   onKey(e, cx) {
     const key = keyOf(e);
+    if (this.composer && this.focus === 3) {
+      if (key === "escape") { cx.stop_propagation?.(); this.finishComposer(false, cx); }
+      return;
+    }
     if (this.help) {
       if (["escape", "?", "q"].includes(key)) { this.help = false; cx.notify(); }
       cx.stop_propagation?.();
@@ -1041,7 +1152,7 @@ class Session {
       case "top": this.noteCursor = 0; return;
       case "bottom": this.noteCursor = notes.length - 1; return;
       case "note_open": case "open": this.goToNote(n, cx); this.focus = 3; return;
-      case "note_edit": return this.editNote(n, null, cx);
+      case "note_edit": return this.editNote(n, cx);
       case "note_delete": return this.removeNote(n, cx);
     }
   }
@@ -1079,7 +1190,7 @@ class Session {
       case "heading_next": return go(paragraph(doc, this.cursor, 1));
       case "heading_prev": return go(paragraph(doc, this.cursor, -1));
       case "visual": case "visual_line": this.visual = { lines: true, anchor: this.cursor, head: this.cursor }; return;
-      case "comment": case "sel_comment": return this.openCard({ id: newId(), kind: "comment", ...note() }, null, cx);
+      case "comment": case "sel_comment": return this.openComposer({ id: newId(), kind: "comment", ...note() }, cx);
       case "approve": case "sel_approve": return this.addQuick("approve", note(), cx);
       case "strike": case "sel_strike": return this.addQuick("strike", note(), cx);
       case "sel_copy": {
@@ -1097,7 +1208,7 @@ class Session {
     if (this.commonDocAction(action, cx) || !blocks.length) return;
     const go = (i) => {
       this.cursor = Math.max(0, Math.min(blocks.length - 1, i));
-      this.docScroll.scroll_to_item((this.docOffset ?? 0) + this.cursor);
+      this.docScroll.scroll_to_item(this.docRowOfBlock(this.cursor));
     };
     const b = blocks[Math.min(this.cursor, blocks.length - 1)];
     const vis = this.visual;
@@ -1110,7 +1221,7 @@ class Session {
       case "doc_page_up": return go(this.cursor - 8);
       case "heading_next": { const i = blocks.findIndex((x, k) => k > this.cursor && x.kind === "heading"); if (i >= 0) go(i); return; }
       case "heading_prev": { const i = blocks.map((x, k) => (k < this.cursor && x.kind === "heading" ? k : -1)).filter((k) => k >= 0).pop(); if (i != null) go(i); return; }
-      case "comment": return this.openCard({ id: newId(), kind: "comment", ...this.matchOrBlock(b) }, null, cx);
+      case "comment": return this.openComposer({ id: newId(), kind: "comment", ...this.matchOrBlock(b) }, cx);
       case "approve": return this.addQuick("approve", this.matchOrBlock(b), cx);
       case "strike": return this.addQuick("strike", this.matchOrBlock(b), cx);
       case "visual": {
@@ -1134,7 +1245,7 @@ class Session {
     const hi = Math.max(vis.anchor, vis.head);
     const note = this.mdNote(vb, vis.block, lo, hi + 1, visibleText(vb.md, vb.spans, lo, hi).trim());
     switch (action) {
-      case "sel_comment": return this.openCard({ id: newId(), kind: "comment", ...note }, null, cx);
+      case "sel_comment": return this.openComposer({ id: newId(), kind: "comment", ...note }, cx);
       case "sel_approve": return this.addQuick("approve", note, cx);
       case "sel_strike": return this.addQuick("strike", note, cx);
       case "sel_copy":
@@ -1178,7 +1289,7 @@ class Session {
     this.match = next;
     this.cursor = next.block;
     if (doc.view === "code") this.codeScroll.scroll_to_item(rowOfLine(this, next.block));
-    else this.docScroll.scroll_to_item((this.docOffset ?? 0) + next.block);
+    else this.docScroll.scroll_to_item(this.docRowOfBlock(next.block));
     this.say(`${hits.indexOf(next) + 1}/${hits.length}`, "info", cx);
   }
 
@@ -1192,7 +1303,7 @@ class Session {
       .track_focus(view.handle)
       .on_key_down((e, cx) => this.key(view, e, cx))
       .on_key_up((e, cx) => this.keyUp(view, e, cx))
-      .on_mouse_down("left", (_e, cx) => { if (!this.cardOpen && !this.searching && !this.finding) view.handle.focus(); this.paneFocused(view.part); cx.notify(); })
+      .on_mouse_down("left", (_e, cx) => { if (!this.cardOpen && !this.composer && !this.searching && !this.finding) view.handle.focus(); this.paneFocused(view.part); cx.notify(); })
       .on_size_change((size, cx) => view.resized(size, cx));
     if (view.part === "list") {
       const list = root.child(this.modeBar(t));
@@ -1225,6 +1336,7 @@ class Session {
   /** A key in a pane: its section first, if the keys were elsewhere. */
   key(view, e, cx) {
     this.paneFocused(view.part);
+    if (view.part === "doc" && this.composer) return this.onKey(e, cx);
     if (!this.help && !this.picking && !this.finding && !this.searching && !this.pending && this.map.tables.global?.get(keyOf(e)) === "help") {
       // Held `?`: this pane shows its keys where they apply, until it's let go.
       if (!e.is_held && this.peek !== view.part) { this.peek = view.part; cx.notify(); }
@@ -1280,7 +1392,8 @@ class Session {
     if (doc?.view === "code" && !doc.error) return codeBody(this, t);
     if (doc?.view === "image") {
       return v_flex().id("img-scroll").size_full().overflow_y_scrollbar().p(16).gap(8)
-        .children(this.docNotes().filter((n) => n.kind === "file").map((n) => div().child(n.text)))
+        .when(!!this.composer, (e) => e.child(composerView(this, t, this.composer)))
+        .children(this.docNotes().filter((n) => n.kind === "file" && n.id !== this.composer?.note.id).map((n) => div().child(n.text)))
         .child(image(doc.image).max_w(900).max_h(700))
         .child(div().text_size(11.5).text_color(t.dim).child(`An image: add a note on the whole file (${showKey(this.cap("file_note"))}).`));
     }
@@ -1447,7 +1560,10 @@ export default class RedpenPane extends View {
     this.s.kick();
   }
 
-  close() { this.s.detach(this); }
+  close() {
+    if (this.part === "doc") this.s.closeComposer();
+    this.s.detach(this);
+  }
 
   pane() { return paneOf(this.space, this.part); }
 
@@ -1461,11 +1577,12 @@ export default class RedpenPane extends View {
   }
 
   takeKeyboard(cx) {
+    if (this.part === "doc" && this.s.composer) { this.s.composer.text.focus(); return; }
     try { this.handle.focus(); } catch { /* not drawn yet */ }
     cx.spawn(async (cx) => {
       for (let i = 0; i < 8; i++) {
         await cx.sleep(120);
-        if (this.handle.is_focused() || this.s.cardOpen || this.s.searching || this.s.finding) break;
+        if (this.handle.is_focused() || this.s.cardOpen || this.s.composer || this.s.searching || this.s.finding) break;
         try { this.handle.focus(); } catch { /* not drawn yet */ }
       }
     });
@@ -1481,9 +1598,11 @@ export default class RedpenPane extends View {
     if (this.s.commandOwner() === this) this.s.command(c, cx);
   }
 
-  resized(size, _cx) {
+  resized(size, cx) {
+    const changed = this.size?.width !== size.width;
     this.size = size;
     this.fitWidth();
+    if (changed && this.part === "doc" && this.s.composer) cx.notify();
   }
 
   /** The side panes go to their width after the panes change, once (launch.js marks them). */

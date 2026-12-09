@@ -25,9 +25,11 @@ Redpen opens as a tab of its own, one per space, with two modes:
 In both:
 
 - **Select text** (or press `c`, `a`, `d` on a block or line) and pick what it is:
-  **Comment**, **Looks good** or **Delete**. A small card opens beside the selection for
-  the comment. Saved notes appear right under their passage, and every note is listed on
-  the right; click one to jump to it.
+  **Comment**, **Looks good** or **Delete**. The comment editor opens inline below the last
+  selected line (or below the rendered Markdown block), uses the document width, and grows
+  as you type. **Looks good** and **Delete** apply immediately, without a text box. To undo
+  a mark, select it in Notes and press `x`. Saved notes also appear on the right; click one
+  to jump to it.
 - **Note on a whole file** (`F`) and an **overall note** (`O`).
 - **Choose who gets it** (`t`): any agent in the space, or the clipboard.
 - **Send** (`S`) types the feedback into the agent as its next message. If the agent is
@@ -78,7 +80,7 @@ buttons) and in its bottom row; let go and they hide again.
 | document | `j`/`k` block or line · `{`/`}` heading or paragraph · `/` search, `n`/`N` · `c` comment · `a` looks good · `d` delete · `F` file note · `o` rendered/source · `v` select · `V` select lines |
 | selecting | `h j k l w b e 0 $` move · `c` `a` `d` mark · `y` copy · `esc` cancel |
 | notes `[4]` | `j`/`k` · `enter` go to · `e` edit · `x` remove |
-| note card | `cmd-enter` save · `esc` cancel · `alt-1/2/3` kind |
+| comment editor | `enter` save to the review · `shift-enter` new line · `esc` cancel |
 
 Every key can be changed in `~/.config/redpen/config.toml`:
 

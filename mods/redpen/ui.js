@@ -38,11 +38,11 @@ export function markGlyph(t, n, size = 13) {
   return div().flex_none().text_color(strike ? t.ansi1 : t.ansi2).child(icon(strike ? "pen-line" : "check", size));
 }
 
-/** The small icon a mark leaves at the end of its lines: a click edits it. */
+/** The small icon a mark leaves at the end of its lines: a click selects it in Notes. */
 export function markIcon(v, t, n) {
   return markGlyph(t, n).id(`mk-${n.id}`).cursor_pointer()
-    .hover((s) => s.opacity(0.7))
-    .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); v.editNote(n, e.position, cx); });
+    .hover((s) => s.opacity(0.7)).tooltip("Select in Notes")
+    .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); v.editNote(n, cx); });
 }
 
 export function button(id, t, { label, iconName, primary, disabled, onClick, cap }) {

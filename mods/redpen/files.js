@@ -44,6 +44,7 @@ export async function openFolder(v, dir, cx) {
     const { root, name } = await engine("root", ["--cwd", dir]);
     const same = v.files?.root === root;
     if (!same) {
+      if (v.mode === "files") v.closeComposer();
       v.files = { root, name, expanded: new Set([""]), children: new Map(), hidden: false, cursor: 0, error: null };
       v.docs.files = null;
       await loadReview(v, cx);
@@ -140,6 +141,7 @@ export async function openFile(v, rel, cx, { source = false, keep = false } = {}
   try {
     const file = await engine("file", ["--root", f.root, "--path", rel, ...(source ? ["--source"] : [])]);
     if (v.files !== f || v.fileRequest !== request) return false;
+    if (v.mode === "files") v.closeComposer();
     const doc = (v.docs.files = toDoc(file, source));
     const last = Math.max(0, (doc.view === "code" ? doc.lines.length : doc.blocks.length) - 1);
     v.cursor = keep ? Math.min(v.cursor, last) : 0;
@@ -154,6 +156,7 @@ export async function openFile(v, rel, cx, { source = false, keep = false } = {}
     saveReview(v, cx);
   } catch (e) {
     if (v.files !== f || v.fileRequest !== request) return false;
+    if (v.mode === "files") v.closeComposer();
     v.docs.files = { kind: "file", path: rel, error: errorText(e), blocks: [] };
   }
   cx.notify();

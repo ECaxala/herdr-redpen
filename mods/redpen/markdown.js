@@ -45,6 +45,43 @@ export function blockAtLine(blocks, line) {
   return next < 0 ? Math.max(0, blocks.length - 1) : next;
 }
 
+/** Inline editors go after the last selected line or its rendered block. */
+export function codeComposerLine(doc, note) {
+  const end = note.end_line ?? note.line;
+  return note.kind !== "file" && !note.lost && Number.isInteger(end) && end > 0 && doc.lines.length
+    ? Math.min(end, doc.lines.length) - 1 : null;
+}
+
+export function previewComposerBlock(blocks, note) {
+  if (!blocks?.length || !note || note.kind === "file" || note.lost) return null;
+  if (note.view === "code") {
+    const end = note.end_line ?? note.line;
+    return Number.isInteger(end) && end > 0 ? blockAtLine(blocks, end) : null;
+  }
+  return blocks[note.block] ? note.block : null;
+}
+
+/** Approximate wrapped rows for a monospace textarea in a fixed-size virtual list. */
+export function composerRows(text, columns, max = 16) {
+  let total = 0;
+  columns = Math.max(1, columns);
+  for (const line of text.split("\n")) {
+    let used = 0;
+    for (const token of line.match(/\s+|\S+/gu) ?? []) {
+      const length = [...token.replace(/\t/g, "    ")].length;
+      if (used && used + length > columns && length <= columns && token.trim()) {
+        total++;
+        used = 0;
+      }
+      used += length;
+      while (used > columns) { total++; used -= columns; }
+      if (total >= max) return max;
+    }
+    if (++total >= max) return max;
+  }
+  return total;
+}
+
 /** File line coordinates for a Markdown block or a half-open selection in it. */
 export function markdownLines(b, start, end) {
   if (start == null) return { line: b.line, end_line: b.end_line };

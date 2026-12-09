@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.5
+
+- A comment opens a wide, growing editor below the last selected line or rendered Markdown block,
+  without a second choice of annotation type. Enter saves the comment to the review,
+  Shift+Enter inserts a newline, and Esc cancels.
+- Looks good and Delete mark the selection immediately. Clicking an existing mark selects it in Notes instead of opening a text box.
+
 ## 0.3.4
 
 - Markdown files have a **Preview** / **Source** button in the document header (`o`).

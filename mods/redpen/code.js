@@ -9,11 +9,13 @@ import { MARK_GAP, MARK_STEP } from "./marks.js";
 import { noteColor } from "./doc.js";
 import { KINDS } from "./feedback.js";
 import { CLASSES, palette } from "./colors.js";
-import { sourceNotes } from "./markdown.js";
+import { codeComposerLine, composerRows, sourceNotes } from "./markdown.js";
+import { composerView } from "./composer.js";
 
 const LINE = 20;
 const NOTE = 44;
 const TEXT = 13;
+const COMPOSER_CHROME = 76; // panel padding, title, buttons and gaps
 /** A monospace column at TEXT px (the usual mono fonts advance 0.6 em). */
 export const CHAR_WIDTH = TEXT * 0.6;
 
@@ -32,8 +34,8 @@ export function codeBlockView(v, t, b, { strike = null } = {}) {
       .children(runs.length ? runsView(runs, colors, { strike }) : [div().child(" ")])));
 }
 
-/** The rows: every line, and after a note's last line the note. */
-export function codeRows(doc, notes) {
+/** The rows: every line, and after a note's last line the note or its editor. */
+export function codeRows(doc, notes, composerLine = null) {
   const after = new Map();
   for (const n of notes) {
     if (n.kind === "file" || n.view !== "code" || n.lost || isMark(n)) continue;
@@ -44,6 +46,7 @@ export function codeRows(doc, notes) {
   const rows = [];
   doc.lines.forEach((_, i) => {
     rows.push({ line: i });
+    if (i === composerLine) rows.push({ composer: true });
     for (const n of after.get(i) ?? []) rows.push({ note: n });
   });
   return rows;
@@ -51,12 +54,21 @@ export function codeRows(doc, notes) {
 
 export function codeBody(v, t) {
   const doc = v.doc;
-  const notes = sourceNotes(doc, v.docNotes());
-  const rows = codeRows(doc, notes);
+  const draft = v.composer;
+  const composerLine = draft ? codeComposerLine(doc, draft.note) : null;
+  const notes = sourceNotes(doc, v.docNotes()).filter((n) => n.id !== draft?.note.id);
+  const rows = codeRows(doc, notes, composerLine);
+  const width = String(doc.lines.length).length * 8 + 16;
+  const columns = Math.floor((v.codePaneWidth() - width - 48) / CHAR_WIDTH);
+  const fieldHeight = composerLine != null ? 12 + LINE * composerRows(draft.text.value(), columns) : 0;
+  const composerHeight = COMPOSER_CHROME + fieldHeight;
+  const heights = rows.map((r) => r.composer ? composerHeight : r.note ? NOTE : LINE);
+  const composerIndex = composerLine != null ? rows.findIndex((r) => r.composer) : -1;
+  let composerTop = 0;
+  for (let i = 0; i < composerIndex; i++) composerTop += heights[i];
   v.codeRowsCache = rows;
   const colors = palette(t, v.syntaxColors);
   const classes = doc.file.classes ?? [];
-  const width = String(doc.lines.length).length * 8 + 16;
   const shaded = new Map();
   const struck = new Set();
   const ends = new Map(); // last line → marks drawn at its end
@@ -74,17 +86,23 @@ export function codeBody(v, t) {
   }
   // Rows can't take handlers: the list's click finds the marks from this (main.js codeClick).
   v.codeMarks = { gutter: width, charWidth: CHAR_WIDTH, ends };
-  const sel = v.visual ? [Math.min(v.visual.anchor, v.visual.head), Math.max(v.visual.anchor, v.visual.head)] : null;
+  const sel = composerLine != null ? [(draft.note.line ?? composerLine + 1) - 1, composerLine]
+    : v.visual ? [Math.min(v.visual.anchor, v.visual.head), Math.max(v.visual.anchor, v.visual.head)] : null;
   const fileNotes = notes.filter((n) => n.kind === "file");
   return v_flex().size_full()
+    .when(!!draft && composerIndex < 0, (e) => e.child(div().px(10).child(composerView(v, t, draft))))
     .children(fileNotes.map((n) => div().px(10).pt(6).child(noteRow(v, t, n))))
     .when(!!doc.banner, (e) => e.child(div().m(8).px(8).py(5).rounded(5).bg(alpha(t.ansi3, "1f")).text_size(11.5).text_color(t.muted).child(doc.banner)))
-    .child(div().relative().flex_1().min_h(0).font_family(v.monoFont()).text_size(TEXT)
+    .child(div().relative().flex_1().min_h(0).overflow_hidden().font_family(v.monoFont()).text_size(TEXT)
       .on_mouse_down("left", (e) => { v.lastMouse = e; })
-      .child(v_virtual_list("code", rows.length, rows.map((r) => (r.note ? NOTE : LINE)), (i) => (rows[i].note ? `n-${rows[i].note.id}` : `l-${rows[i].line}`), (range) => {
+      .child(v_virtual_list("code", rows.length, heights, (i) => {
+        const r = rows[i];
+        return r.composer ? "composer-slot" : r.note ? `n-${r.note.id}` : `l-${r.line}`;
+      }, (range) => {
         const out = [];
         for (let i = range.start; i < range.end; i++) {
           const r = rows[i];
+          if (r.composer) { out.push(div().h(heights[i])); continue; }
           if (r.note) { out.push(div().h(NOTE).pl(width).pr(10).py(3).child(noteRow(v, t, r.note))); continue; }
           const l = r.line;
           const cursor = v.focus === 3 && v.cursor === l;
@@ -102,6 +120,14 @@ export function codeBody(v, t) {
         }
         return out;
       }).track_scroll(v.codeScroll).on_item_click((key, cx) => v.codeClick(key, cx)))
+      // The list reserves actual space for the editor; its retained textarea
+      // must be a sibling, outside the lazy renderer's noninteractive rows.
+      .when(composerIndex >= 0, (e) => e.child(div().id("code-composer").absolute()
+        .top(composerTop - (v.codeScroll.offset?.().y ?? 0)).left(width).right(10)
+        .font_family(v.uiFont())
+        .h(composerHeight)
+        .on_size_change((_size, cx) => v.revealCodeComposer(draft, composerIndex, composerTop, composerHeight, cx))
+        .child(composerView(v, t, draft, fieldHeight))))
       .child(Scrollbar.vertical("code").absolute().inset_0()));
 }
 

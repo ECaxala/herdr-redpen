@@ -4,7 +4,9 @@
 # forces fresh frames). The last part sends real feedback to Claude Code.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
+. "$SHOTS/capture-gifs.sh"
 herdr-app status >/dev/null 2>&1 || { echo "no demo window: run 1-setup.sh" >&2; exit 1; }
+prepare_input
 
 LUMEN=$(space_id lumen)
 . "$DEMO/agents.env"                          # CLAUDE, PI, WORKTREE_PI from 1-setup.sh
@@ -48,7 +50,11 @@ k g g l j l; sleep 1.5                        # docs > plan.md
 shot plan
 k o; shot source; k o
 
-say "the flow (gif frames); this sends real feedback to Claude Code"
+say "mouse flow (gif frames)"
+input activate; sleep 0.6
+record_mouse
+
+say "keyboard flow (gif frames); this sends real feedback to Claude Code"
 mkdir -p "$RAW/gif"
 frame() { shot "gif-$1" "${2:-0.5}" && mv "$RAW/gif-$1.png" "$RAW/gif/$1.png"; }
 app tab.select --index 1; sleep 1
@@ -58,9 +64,9 @@ notes reply none; k r; sleep 1.5; top
 frame 02
 k j j j j;                frame 03
 k c;                      frame 04
-k escape
-notes reply gif; k r; sleep 1.5; top; k j j j j
-frame 05
+input activate; sleep 0.6
+record_typing "$RAW/gif/type" "$KEY_COMMENT"
+press enter;              frame 05
 k j d;                    frame 06
 k k k k a;                frame 07
 k t;                      frame 08

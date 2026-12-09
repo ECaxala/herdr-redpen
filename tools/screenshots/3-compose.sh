@@ -4,7 +4,7 @@
 #   assets/files.jpg     files mode, tilted the other way
 #   assets/sections.jpg  six cropped parts with titles
 #   assets/themes.jpg    the code view in six themes
-#   assets/flow.gif      the flow with captions
+#   assets/{flow,mouse}.gif  the keyboard and mouse demos with captions
 #   preview.png          the flat window (herdr.dev's preview)
 # Needs ImageMagick 7 (`magick`) and ffmpeg. Crops are in units of a 2000-wide copy of the shot
 # (the sidebar is 300 points wide; move the x values if yours differs).
@@ -84,26 +84,6 @@ magick "$T/th1.png" "$T/th2.png" "$T/th3.png" +append "$T/row1.png"
 magick "$T/th4.png" "$T/th5.png" "$T/th6.png" +append "$T/row2.png"
 magick "$T/row1.png" "$T/row2.png" -append -resize 2000x -quality 90 "$OUT/themes.jpg"
 
-say "flow.gif"
-G=$RAW/gif; : >"$T/list.txt"
-cap() {
-  magick "$G/$1.png" -resize 1280x800! \( -size 1280x800 xc:none -fill '#0b0a12e6' -draw "roundrectangle 240,716,1040,776,30,30" \) -composite \
-    -font "$FONT" -fill "$INK" -pointsize 26 -gravity south -annotate +0+38 "$2" "$T/c_$1.png"
-  printf "file '%s'\nduration %s\n" "$T/c_$1.png" "$3" >>"$T/list.txt"
-}
-cap 01 "Your agent wrote a plan. You disagree with parts of it." 2.6
-cap 02 "⌘⇧A opens Redpen on the agent's newest reply." 2.4
-cap 03 "Move block by block with j / k." 1.8
-cap 04 "c opens a comment right under the passage." 2.2
-cap 05 "Your note stays next to the text it's about." 2.2
-cap 06 "d marks a passage to delete." 1.8
-cap 07 "a marks what looks good." 1.8
-cap 08 "t picks who gets it: any agent, or the clipboard." 2.4
-cap 09 "S sends every note as one numbered message." 2.4
-cap 10 "The agent revises the plan. Nothing retyped." 3.2
-printf "file '%s'\n" "$T/c_10.png" >>"$T/list.txt"
-ffmpeg -y -loglevel error -f concat -safe 0 -i "$T/list.txt" \
-  -vf "fps=10,scale=1200:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a" \
-  -loop 0 "$OUT/flow.gif"
+"$SHOTS/compose-gifs.sh"
 
 ls -la "$OUT" "$REPO/preview.png"

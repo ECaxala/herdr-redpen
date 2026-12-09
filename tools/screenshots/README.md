@@ -7,12 +7,15 @@ the pictures and untouched.
 ```sh
 tools/screenshots/1-setup.sh     # demo repos + worktrees, the window, Redpen from this checkout, agents
 tools/screenshots/2-capture.sh   # drives Redpen and takes the raw shots (window flickers; ~5 min)
-tools/screenshots/3-compose.sh   # tilted hero, sections collage, themes, flow.gif, preview.png
+tools/screenshots/3-compose.sh   # tilted hero, sections collage, themes, both GIFs, preview.png
 tools/screenshots/4-stop.sh      # close the window, stop the demo core (--clean: delete /tmp/redpen-demo)
 ```
 
 Needs macOS with a Retina screen (shots are 3200x2000), the Herdr app, `hc`, Claude Code and Pi
-(logged in; the agents answer a few prompts), cargo, ImageMagick 7 and ffmpeg.
+(logged in; the agents answer a few prompts), cargo, Xcode Command Line Tools (`swiftc`),
+ImageMagick 7 and ffmpeg. For GIF capture, allow the recording shell to use Accessibility and
+control System Events in macOS settings. Leave the demo window frontmost while the script types
+and drags. To rebuild only the GIFs from existing raw frames, run `tools/screenshots/compose-gifs.sh`.
 
 ## What it uses
 
@@ -24,6 +27,8 @@ Needs macOS with a Retina screen (shots are 3200x2000), the Herdr app, `hc`, Cla
 | `fixtures/files-review.json` | the files review: notes on `docs/plan.md` and `src/auth/session.ts` |
 | `notes.py` | writes those notes into Redpen's data (`data/redpen/drafts`, `reviews`) |
 | `lib.sh` | settings and helpers: `k` presses keys in Redpen, `shot` takes a fresh frame |
+| `capture-gifs.sh`, `input.swift` | record the comment one keystroke at a time, and drag and click in the demo window |
+| `compose-gifs.sh` | adds captions and draws the mouse pointer at the recorded coordinates |
 
 The look comes from your Herdr home (`SETUP_HOME`, default `~/.config/herdr-app`): the layout
 `LAYOUT` (default `DEVandro-light`) with the `my-*` mods it uses, and `themes/`. Without that
@@ -36,6 +41,8 @@ picture also needs `tokyo-night`, `catppuccin-mocha`, `catppuccin-latte`, `rose-
 - A Herdr window that isn't visible (another macOS Space, covered) stops drawing and
   `herdr-app shot` returns an old frame. `shot` maximizes and restores the window first, so it
   flickers; leave it alone while `2-capture.sh` runs.
+- The mouse demo uses coordinates relative to the 16:10 window. If the demo layout or fixture
+  changes, check `raw/plan.png` and adjust the gesture coordinates in `capture-gifs.sh`.
 - Agents' answers vary. Only the plan reply is fixed; the first Claude answer, Pi's answers and
   Claude's revision at the end of the gif are real.
 - The tiles in `3-compose.sh` crop fixed regions of a 2000-wide copy of each shot, laid out for a

@@ -13,6 +13,7 @@
 </p>
 
 <p align="center">
+  <a href="https://ecaxala.github.io/herdr-redpen/"><strong>website &amp; live demo</strong></a> ·
   <a href="#see-it-in-action">demo</a> ·
   <a href="#what-it-does">features</a> ·
   <a href="#install">install</a> ·
@@ -38,7 +39,13 @@ of retyping quotes into the prompt, open Redpen: select the passages, mark them,
 
 ## See it in action
 
-![From a plan in Claude Code to a revised plan: open Redpen, comment, delete, approve, send](assets/flow.gif)
+**Keyboard — review an agent’s reply.** Open Redpen, type a comment inline, mark the other passages, and send the notes back together.
+
+![Keyboard demo: an inline comment appears letter by letter before the review is sent to Claude Code](assets/flow.gif)
+
+**Mouse — comment on a passage in a file.** Drag across the words you want to annotate, type your comment, then click **Add**.
+
+![Mouse demo: the pointer selects text in a Markdown file, the comment grows as it’s typed, and Add saves it in Notes](assets/mouse.gif)
 
 ## What it does
 

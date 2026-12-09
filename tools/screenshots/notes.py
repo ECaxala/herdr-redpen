@@ -2,7 +2,7 @@
 
   notes.py files-review          write the files review of the demo repo (before Redpen first opens)
   notes.py reply <set>           replace the notes of the open reply's draft; <set> is
-                                 all (the hero), none (an empty draft) or gif (one comment)
+                                 all (the hero) or none (an empty draft)
 
 A reply draft is keyed by the agent's session file and reply id, so Redpen must have written
 it once: the capture script marks a block first, then this replaces the draft's notes.
@@ -48,12 +48,6 @@ def reply(which):
         draft["value"] = full
     elif which == "none":
         draft["value"] = {"notes": [], "overall": ""}
-    elif which == "gif":
-        note = dict(next(n for n in full["notes"] if n["block"] == 4))
-        # a whole-block comment on step 3 (the hero's note is on part of it)
-        src = "3. Add short-lived, single-use challenge storage (a `db.challenges` table with a 5-minute expiry) that `src/auth/passkey.ts` reads and deletes on verify."
-        note.update(start=None, end=None, id="gif1", src=src, quote=src[3:])
-        draft["value"] = {"notes": [note], "overall": ""}
     else:
         sys.exit(f"unknown set {which}")
     json.dump(draft, open(path, "w"))

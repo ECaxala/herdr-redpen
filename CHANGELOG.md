@@ -3,6 +3,7 @@
 ## 0.3.2
 
 - The notes pane has the same 40 px banner as the list and document panes (just the red pen), so the three line up.
+- Clear all, on the right of the notes banner, deletes every note and the overall note of the review (it asks with a second click; Esc keeps them).
 - The Replies | Files switch sits on the banner's own colour (outlined) instead of a darker pill.
 
 ## 0.3.1

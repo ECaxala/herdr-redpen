@@ -110,6 +110,7 @@ class Session {
     this.flash = null;
     this.confirm = false;
     this.roundConfirm = false;
+    this.clearConfirm = false;
     this.settings = { replies: 25 };
     this.map = keymap();
     this.configProblems = [];
@@ -615,6 +616,22 @@ class Session {
     cx.notify();
   }
 
+  /** Clear all: every note and the overall note of this review. The first click asks. */
+  clearNotes(cx) {
+    const review = this.review;
+    if (!review || (!review.notes.length && !review.overall?.trim())) return;
+    if (!this.clearConfirm) {
+      this.clearConfirm = true;
+      return this.say("Click again to delete every note of this review (Esc keeps them).", "warning", cx);
+    }
+    this.clearConfirm = false;
+    review.notes = [];
+    review.overall = "";
+    this.noteCursor = 0;
+    this.saveReview(cx);
+    this.say("Notes cleared.", "success", cx);
+  }
+
   goToNote(n, cx) {
     if (this.mode === "files" && this.doc?.path !== n.file) {
       cx.spawn(async (cx) => {
@@ -812,8 +829,8 @@ class Session {
       return;
     }
     if (key === "escape" && !this.visual) {
-      if (this.pending || this.match || this.confirm || this.roundConfirm) {
-        this.pending = ""; this.match = null; this.confirm = false; this.roundConfirm = false;
+      if (this.pending || this.match || this.confirm || this.roundConfirm || this.clearConfirm) {
+        this.pending = ""; this.match = null; this.confirm = false; this.roundConfirm = false; this.clearConfirm = false;
         cx.notify(); cx.stop_propagation?.();
       }
       return;
@@ -824,6 +841,7 @@ class Session {
     if (!r.action) return;
     cx.stop_propagation?.();
     if (r.action !== "new_round") this.roundConfirm = false;
+    this.clearConfirm = false;
     this.act(r.action, cx);
     cx.notify();
   }
@@ -1228,7 +1246,14 @@ class Session {
   /** Top of the notes pane: the same banner as the other two panes. */
   notesBar(t) {
     return h_flex().h(40).px(10).gap(6).items_center().flex_none().border_b_1().border_color(t.border).bg(t.chrome)
-      .child(div().text_color(t.ansi1).child(icon("pen-line", 15)));
+      .child(div().text_color(t.ansi1).child(icon("pen-line", 15)))
+      .child(div().flex_1())
+      .child(this.clearConfirm
+        ? h_flex().id("clear").h(26).px(10).gap(6).items_center().rounded(6).text_size(12.5).flex_none().cursor_pointer()
+          .bg(t.blocked).text_color(t.background).hover((s) => s.opacity(0.85))
+          .on_click((_e, cx) => { this.clearNotes(cx); cx.notify(); })
+          .child(icon("trash-2", 13)).child("Clear all?")
+        : button("clear", t, { label: "Clear all", iconName: "trash-2", disabled: !this.notes().length && !this.overall().trim(), onClick: (cx) => { this.clearNotes(cx); cx.notify(); } }));
   }
 
   /** Top of the list pane: Replies | Files, as tall as the document's header. */

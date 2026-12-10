@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added the Redpen wordmark with a red pencil to the README and website.
+
 ## 0.3.5
 
 - A comment opens a wide, growing editor below the last selected line or rendered Markdown block,

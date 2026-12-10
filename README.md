@@ -1,4 +1,6 @@
-<h1 align="center">Redpen</h1>
+<h1 align="center">
+  <img src="site/img/redpen-logo.svg" alt="Redpen" width="320">
+</h1>
 
 <p align="center">
   <strong>Mark up what your agents wrote. Send it back in one message.</strong><br>

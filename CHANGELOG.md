@@ -6,6 +6,10 @@
   through the Windows app home's path in the distro, and the installer, run in WSL, finds that home
   (`%USERPROFILE%\.config\herdr-app`). README and website say how.
 - Copying uses Herdr's clipboard, so it also works in WSL and without pbcopy, wl-copy, xclip or xsel.
+- Toward native Windows (no WSL): CI builds and tests the engine and the mod's tests on Windows. The engine
+  finds the home folder from `USERPROFILE` when `HOME` isn't set, and reads `config.toml` from
+  `%APPDATA%\redpen\` on Windows (`XDG_CONFIG_HOME` still wins everywhere). Without any home folder it
+  reports that instead of using `/`.
 
 ## 0.4.1
 

@@ -22,6 +22,30 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
 
+  # Native Windows (no WSL): the engine builds and its tests pass. Clippy comes later.
+  engine-windows:
+    runs-on: windows-latest
+    steps:
+      # Fixtures and sources as committed (LF), not converted to CRLF.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build
+      - run: cargo test
+
+  mod-windows:
+    runs-on: windows-latest
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests of the mods' pure functions
+        shell: bash
+        run: node --test test/*.test.mjs
+
   mod:
     runs-on: ubuntu-latest
     steps:

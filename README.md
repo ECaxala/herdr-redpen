@@ -134,7 +134,8 @@ buttons) and in its bottom row; let go and they hide again.
 | notes `[4]` | `j`/`k` · `enter` go to · `e` edit · `x` remove |
 | comment editor | `enter` save to the review · `shift-enter` new line · `esc` cancel |
 
-Every key can be changed in `~/.config/redpen/config.toml`:
+Every key can be changed in `~/.config/redpen/config.toml` (`$XDG_CONFIG_HOME/redpen/config.toml`
+when that's set; on Windows without WSL, `%APPDATA%\redpen\config.toml`):
 
 ```toml
 replies = 25              # how many replies to list

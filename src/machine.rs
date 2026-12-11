@@ -162,6 +162,7 @@ mod tests {
         assert_eq!(Machine::of_address("t7").name, None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_local_run_feeds_stdin() -> Result<()> {
         let out = Machine::default().run("cat", &[], None, Some(b"hello"))?;

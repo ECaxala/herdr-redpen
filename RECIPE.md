@@ -122,7 +122,8 @@ set again when they drift.
   review per root with numbered rounds; Send sends notes not sent yet and marks them sent,
   `A` sends all; `R` archives the round (asks again when notes are unsent).
 - Opening a changed file finds each note again by its quote; not found → "place not found".
-- Keys come from defaults with `~/.config/redpen/config.toml` `[keys]` on top; sequences
+- Keys come from defaults with `~/.config/redpen/config.toml` `[keys]` on top (`$XDG_CONFIG_HOME/redpen/`
+  wins when set; native Windows: `%APPDATA%\redpen\config.toml`); sequences
   (`g g`) wait for their next key; problems show in the footer and the key card.
 
 ## Built from

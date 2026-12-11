@@ -51,6 +51,22 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# WSL: the Herdr app runs on Windows and keeps its home there
+# (%USERPROFILE%\.config\herdr-app); it runs commands, and so the engine, in this
+# distro. Used when HERDR_APP_HOME isn't set and there is no Linux Herdr home.
+# (REDPEN_OSRELEASE: for the installer's tests.)
+WSL=0
+if grep -qi microsoft "${REDPEN_OSRELEASE:-/proc/sys/kernel/osrelease}" 2>/dev/null; then
+  WSL=1
+  if [ -z "${HERDR_APP_HOME:-}" ] && [ ! -d "$HOME_DIR" ]; then
+    cmd=$(command -v cmd.exe 2>/dev/null || echo /mnt/c/Windows/System32/cmd.exe)
+    profile=$(cd /mnt/c 2>/dev/null || true; "$cmd" /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r') || profile=
+    if [ -n "$profile" ] && win=$(wslpath -u "$profile" 2>/dev/null); then
+      HOME_DIR="$win/.config/herdr-app"
+    fi
+  fi
+fi
+
 [ -d "$HOME_DIR" ] || { echo "Herdr home not found: $HOME_DIR (start the Herdr app once, or set HERDR_APP_HOME)." >&2; exit 1; }
 KEYS="$HOME_DIR/keys.json"
 PI_EXT="$PI_DIR/extensions/redpen-pi.ts"
@@ -200,6 +216,8 @@ fi
 
 if command -v herdr-app >/dev/null 2>&1; then
   for d in $(installed_mods); do herdr-app check "$d"; done
+elif [ "$WSL" = 1 ] && command -v herdr-app.exe >/dev/null 2>&1; then
+  for d in $(installed_mods); do herdr-app.exe check "$(wslpath -w "$d")"; done
 else
   echo "note   herdr-app not on PATH; run: herdr-app check $HOME_DIR/mods/redpen"
 fi

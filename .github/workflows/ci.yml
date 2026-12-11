@@ -80,6 +80,18 @@ jobs:
           test ! -e "$PI_CODING_AGENT_DIR/extensions/redpen-pi.ts"
           sh install.sh --uninstall
 
+          # WSL: the Herdr home is found on the Windows side (%USERPROFILE%\.config\herdr-app).
+          fake=$(mktemp -d) win=$(mktemp -d)
+          mkdir -p "$win/.config/herdr-app" && cp "$HERDR_APP_HOME/keys.json" "$win/.config/herdr-app/"
+          echo 'Linux version 6.6.36.3-microsoft-standard-WSL2' > "$fake/osrelease"
+          printf '#!/bin/sh\nprintf "C:\\\\Users\\\\me\\r\\n"\n' > "$fake/cmd.exe"
+          printf '#!/bin/sh\n[ "$2" = "C:\\\\Users\\\\me" ] && echo "%s"\n' "$win" > "$fake/wslpath"
+          chmod +x "$fake/cmd.exe" "$fake/wslpath"
+          (unset HERDR_APP_HOME; HOME=$(mktemp -d) PATH="$fake:$PATH" REDPEN_OSRELEASE="$fake/osrelease" sh install.sh --no-pi --no-key)
+          test -x "$win/.config/herdr-app/mods/redpen/bin/redpen"
+          (unset HERDR_APP_HOME; HOME=$(mktemp -d) PATH="$fake:$PATH" REDPEN_OSRELEASE="$fake/osrelease" sh install.sh --uninstall --no-key)
+          test ! -e "$win/.config/herdr-app/mods/redpen"
+
           # Someone else's mods/redpen is left alone.
           mkdir -p "$HERDR_APP_HOME/mods/redpen" && echo '{}' > "$HERDR_APP_HOME/mods/redpen/mod.json"
           if sh install.sh --no-key; then exit 1; fi

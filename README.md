@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://github.com/ECaxala/herdr-redpen/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ECaxala/herdr-redpen"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/ECaxala/herdr-redpen"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-informational">
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows%20(WSL)-informational">
 </p>
 
 <p align="center">
@@ -180,7 +180,8 @@ comment = "#7f849c"       # operator, punctuation, tag, attr, variable, heading
 
 ## Install
 
-Requires the Herdr desktop app on macOS or Linux.
+Requires the Herdr desktop app on **macOS**, **Linux** or **Windows with WSL** (see
+[Windows](#windows-wsl) below).
 
 **Ask your Herdr agent:**
 
@@ -207,6 +208,22 @@ Options go after `sh -s --`:
 | `--no-pi` | don't install the Pi extension (see below) |
 | `--ref <tag>` | install a specific release, e.g. `--ref v0.3.0` |
 | `--uninstall` | remove the mods, their keys and the Pi extension |
+
+### Windows (WSL)
+
+Redpen works on Windows when Herdr runs its terminals in WSL: in Herdr, choose a distro under
+**Settings › Machines › This computer** and restart. Your agents then run in Linux, and so does
+Redpen's engine; Herdr stays a Windows app.
+
+1. Open a terminal in Herdr (it is in the distro) and run the installer there, as above.
+2. It finds your Herdr home on Windows (`%USERPROFILE%\.config\herdr-app`) and installs the
+   mods and the Linux engine into it. If your home is elsewhere, point it there:
+   `HERDR_APP_HOME=/mnt/c/Users/<you>/.config/herdr-app sh install.sh`.
+3. Install Claude Code or Pi in the same distro as your agents; Redpen reads their sessions there.
+
+Copying uses Herdr's clipboard, so notes land on the Windows clipboard. `ctrl-alt-a` is AltGr+A
+on Windows; if your keyboard types a character with it, pick another key with `--files-key`.
+Herdr with native Windows terminals (PowerShell, no WSL) isn't supported yet.
 
 ### The Pi extension
 

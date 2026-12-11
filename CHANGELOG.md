@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Windows with WSL: Redpen runs when Herdr's terminals are in a WSL distro. The mod reaches the Linux engine
+  through the Windows app home's path in the distro, and the installer, run in WSL, finds that home
+  (`%USERPROFILE%\.config\herdr-app`). README and website say how.
+- Copying uses Herdr's clipboard, so it also works in WSL and without pbcopy, wl-copy, xclip or xsel.
+
 ## 0.4.1
 
 - Quick annotation is now Redpen's own Review pane in a large overlay, run by keyboard: choose a reply with `j`/`k`,

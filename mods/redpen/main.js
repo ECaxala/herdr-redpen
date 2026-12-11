@@ -17,7 +17,7 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle, VirtualListScrollHandle, InputState, Input, TextareaState } from "gpui-base";
 import { agents, checking, closeOverlay, focused, nextCommand, notify, openOverlay, panes, props, run, settings, setShared, shared, spaces, theme, watchFolder } from "herdr";
-import { engine, errorText } from "./engine.js";
+import { copyText, engine, errorText } from "./engine.js";
 import { ACTIONS, capOf, feed, keymap, keyOf } from "./keymap.js";
 import { filesFeedback, KINDS, replyFeedback } from "./feedback.js";
 import { first, move, visibleText } from "./cursor.js";
@@ -923,7 +923,7 @@ class Session {
           this.confirm = true;
           this.say(`${r.message} Send again to send anyway.`, "warning", cx);
         } else {
-          await engine("copy", ["--", text]);
+          await copyText(text, cx);
           this.say(`${r.message} Copied instead.`, "warning", cx);
         }
       } catch (e) { this.say(`Send failed: ${errorText(e)}`, "error", cx); }
@@ -953,7 +953,7 @@ class Session {
     const { text } = this.outgoing(all || this.mode === "files");
     if (!text) { this.say("No notes yet.", "info", cx); return; }
     cx.spawn(async (cx) => {
-      try { await engine("copy", ["--", text]); this.say("Feedback copied.", "success", cx); }
+      try { await copyText(text, cx); this.say("Feedback copied.", "success", cx); }
       catch (e) { this.say(errorText(e), "error", cx); }
       cx.notify();
     });
@@ -1235,7 +1235,7 @@ class Session {
       case "sel_copy": {
         const quote = note().quote;
         this.visual = null;
-        cx.spawn(async (cx) => { try { await engine("copy", ["--", quote]); this.say("Copied.", "success", cx); } catch (e) { this.say(errorText(e), "error", cx); } cx.notify(); });
+        cx.spawn(async (cx) => { try { await copyText(quote, cx); this.say("Copied.", "success", cx); } catch (e) { this.say(errorText(e), "error", cx); } cx.notify(); });
         return;
       }
       case "sel_cancel": this.visual = null; return;
@@ -1289,7 +1289,7 @@ class Session {
       case "sel_strike": return this.addQuick("strike", note, cx);
       case "sel_copy":
         this.visual = null;
-        cx.spawn(async (cx) => { try { await engine("copy", ["--", note.quote]); this.say("Copied.", "success", cx); } catch (e) { this.say(errorText(e), "error", cx); } cx.notify(); });
+        cx.spawn(async (cx) => { try { await copyText(note.quote, cx); this.say("Copied.", "success", cx); } catch (e) { this.say(errorText(e), "error", cx); } cx.notify(); });
         return;
       case "sel_cancel": this.visual = null; return;
     }

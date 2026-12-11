@@ -3,6 +3,8 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # By hand: builds and bundles every target as artifacts, without a release.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -16,8 +18,11 @@ jobs:
           - { target: x86_64-apple-darwin, os: macos-15-intel }
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest }
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, exe: .exe, zip: true }
     runs-on: ${{ matrix.os }}
     steps:
+      # Windows: files as committed (LF).
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -25,17 +30,42 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --target ${{ matrix.target }}
       - name: Bundle (the mods, the engine, the Pi extension)
+        shell: bash
         run: |
           name=redpen-${{ matrix.target }}
           mkdir -p "dist/bin" "dist/mods" "dist/pi"
-          cp target/${{ matrix.target }}/release/redpen dist/bin/
+          cp target/${{ matrix.target }}/release/redpen${{ matrix.exe }} dist/bin/
           cp -RL mods/redpen* dist/mods/
+          # Links between the mods as real files (a Windows checkout has them as text files).
+          git ls-files -s mods | awk '$1 == "120000" { print $4 }' | while read -r link; do
+            target=$(git cat-file -p "HEAD:$link")
+            rm -f "dist/$link" && cp "$(dirname "$link")/$target" "dist/$link"
+          done
           rm -f dist/mods/*/jsconfig.json dist/mods/*/*.d.ts
           cp pi/redpen-pi.ts dist/pi/
-          tar -czf "$name.tar.gz" -C dist .
-          if command -v shasum >/dev/null; then shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"; else sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"; fi
-      - uses: softprops/action-gh-release@v2
+          if [ "${{ matrix.zip }}" = true ]; then
+            archive=$name.zip
+            (cd dist && 7z a -tzip -bso0 "../$archive" .)
+          else
+            archive=$name.tar.gz
+            tar -czf "$archive" -C dist .
+          fi
+          if command -v shasum >/dev/null; then shasum -a 256 "$archive" > "$archive.sha256"; else sha256sum "$archive" > "$archive.sha256"; fi
+          # A bundle with a launcher that is still a link text would break the mod.
+          for f in dist/mods/redpen-*/launch.js dist/mods/redpen-card/ui.js; do
+            [ "$(wc -c < "$f")" -gt 100 ] || { echo "$f is not the real file"; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: redpen-${{ matrix.target }}
+          path: |
+            redpen-*.tar.gz
+            redpen-*.zip
+            redpen-*.sha256
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
         with:
           files: |
             redpen-*.tar.gz
-            redpen-*.tar.gz.sha256
+            redpen-*.zip
+            redpen-*.sha256

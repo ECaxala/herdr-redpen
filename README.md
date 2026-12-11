@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://github.com/ECaxala/herdr-redpen/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ECaxala/herdr-redpen"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/ECaxala/herdr-redpen"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows%20(WSL)-informational">
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-informational">
 </p>
 
 <p align="center">
@@ -181,8 +181,8 @@ comment = "#7f849c"       # operator, punctuation, tag, attr, variable, heading
 
 ## Install
 
-Requires the Herdr desktop app on **macOS**, **Linux** or **Windows with WSL** (see
-[Windows](#windows-wsl) below).
+Requires the Herdr desktop app on **macOS**, **Linux** or **Windows** (with WSL, or natively
+as a preview; see [Windows](#windows-wsl) below).
 
 **Ask your Herdr agent:**
 
@@ -222,9 +222,25 @@ Redpen's engine; Herdr stays a Windows app.
    `HERDR_APP_HOME=/mnt/c/Users/<you>/.config/herdr-app sh install.sh`.
 3. Install Claude Code or Pi in the same distro as your agents; Redpen reads their sessions there.
 
-Copying uses Herdr's clipboard, so notes land on the Windows clipboard. `ctrl-alt-a` is AltGr+A
-on Windows; if your keyboard types a character with it, pick another key with `--files-key`.
-Herdr with native Windows terminals (PowerShell, no WSL) isn't supported yet.
+Copying uses Herdr's clipboard, so notes land on the Windows clipboard. In WSL the installer
+binds files to `alt-shift-a`: `ctrl-alt-a` is AltGr+A on Windows.
+
+### Windows without WSL (preview)
+
+When Herdr runs its terminals natively (PowerShell, cmd), install from PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/ECaxala/herdr-redpen/main/install.ps1 | iex
+```
+
+Options: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ECaxala/herdr-redpen/main/install.ps1))) -NoPi`.
+They match the table above: `-Key`, `-FilesKey`, `-QuickKey`, `-NoKey`, `-NoPi`, `-Ref`,
+`-Uninstall`. The installer downloads `redpen-x86_64-pc-windows-msvc.zip` (also used on
+Windows on ARM), installs into `%USERPROFILE%\.config\herdr-app` (or `$env:HERDR_APP_HOME`) and
+binds `ctrl-shift-a`, `alt-shift-a` and `ctrl-shift-.`. Settings live in
+`%APPDATA%\redpen\config.toml`. Very long feedback (over 30 000 characters) can't be typed into
+an agent on Windows; Redpen offers Copy instead. This needs a release with the Windows build
+and hasn't been tried on a real Windows machine yet: tell us how it goes.
 
 ### The Pi extension
 
@@ -244,8 +260,8 @@ Run the installer again, or ask your agent to update the mod.
 
 Redpen makes no network calls of its own; it downloads an image only when a Markdown file
 you open links to one on the web. It runs `hc` (to read agents' terminals and send your
-notes), `git` (to find a folder's repository), `sh` (to find agents' session files) and a
-clipboard tool. It reads `~/.claude/sessions` and `~/.claude/projects` (Claude Code),
+notes), `git` (to find a folder's repository), `sh` (to find agents' session files on other
+machines) and, where Herdr can't copy, a clipboard tool. It reads `~/.claude/sessions` and `~/.claude/projects` (Claude Code),
 `~/.pi/agent/sessions` (Pi) and the files of the repository you open. It writes only under
 `<Herdr home>/data/redpen/` (notes, drafts, image copies); the Pi extension writes one small
 file per Pi process under `~/.local/state/redpen/pi/`.
@@ -254,6 +270,7 @@ file per Pi process under `~/.local/state/redpen/pi/`.
 
 ```sh
 REDPEN_SRC=$PWD sh install.sh          # build this checkout and install it
+$env:REDPEN_SRC = $PWD; ./install.ps1  # the same on Windows (PowerShell)
 cargo test && node --test test/*.test.mjs        # engine and mod tests
 ```
 

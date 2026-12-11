@@ -46,6 +46,67 @@ jobs:
         shell: bash
         run: node --test test/*.test.mjs
 
+  # install.ps1 on Windows without WSL, from this checkout (as the sh round trip below).
+  installer-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Lint install.ps1
+        run: |
+          $found = Invoke-ScriptAnalyzer -Path install.ps1 -ExcludeRule PSAvoidUsingWriteHost,PSReviewUnusedParameter
+          $found | Format-Table -AutoSize | Out-String -Width 200
+          if ($found) { exit 1 }
+      - name: Installer round trip
+        run: |
+          function Assert($ok, $what) { if (-not $ok) { throw "failed: $what" } }
+          $env:HERDR_APP_HOME = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "herdr")
+          $env:PI_CODING_AGENT_DIR = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "pi")
+          $env:REDPEN_SRC = $PWD.Path
+          $h = $env:HERDR_APP_HOME
+          $keys = Join-Path $h "keys.json"
+          [IO.File]::WriteAllText($keys, '{ "global": { "ctrl-shift-a": "mod.open:redpen", "alt-x": "send:\u001bb ü" } }')
+
+          ./install.ps1
+          Assert (Test-Path "$h\mods\redpen\bin\redpen.exe") "engine installed"
+          Assert ((& "$h\mods\redpen\bin\redpen.exe" json version) -match '"version"') "engine runs"
+          Assert (Test-Path "$h\mods\redpen\config.json") "config.json"
+          Assert (Test-Path "$env:PI_CODING_AGENT_DIR\extensions\redpen-pi.ts") "pi extension"
+          foreach ($f in "redpen-messages\launch.js", "redpen-files\launch.js", "redpen-card\ui.js") {
+            Assert ((Get-Item "$h\mods\$f").Length -gt 1000) "$f is the real file, not a link text"
+          }
+          $k = Get-Content $keys -Raw
+          Assert ($k -match '"ctrl-shift-a": "mod.open:redpen-messages"') "replies key"
+          Assert ($k -match '"alt-shift-a": "mod.open:redpen-files"') "files key"
+          Assert ($k -notmatch '"mod.open:redpen"') "old key gone"
+          Assert ($k -match 'ü') "other keys kept as they were"
+
+          $again = ./install.ps1 6>&1 | Out-String
+          Assert ($again -match 'redpen-pi.ts updated') "pi updated"
+          Assert ($again -notmatch 'backed up') "no second backup"
+
+          ./install.ps1 -Uninstall
+          Assert (-not (Test-Path "$h\mods\redpen")) "mods removed"
+          Assert (-not (Test-Path "$env:PI_CODING_AGENT_DIR\extensions\redpen-pi.ts")) "pi removed"
+          Assert ((Get-Content $keys -Raw) -notmatch 'mod.open:redpen') "keys removed"
+
+          ./install.ps1 -NoPi -NoKey
+          Assert (-not (Test-Path "$env:PI_CODING_AGENT_DIR\extensions\redpen-pi.ts")) "-NoPi"
+          ./install.ps1 -Uninstall
+
+          # Someone else's mods\redpen is left alone.
+          New-Item -ItemType Directory -Path "$h\mods\redpen" | Out-Null
+          Set-Content "$h\mods\redpen\mod.json" '{}'
+          $failed = $false
+          try { ./install.ps1 -NoKey } catch { $failed = $true }
+          Assert $failed "refuses a foreign mods\redpen"
+          Assert ((Get-Content "$h\mods\redpen\mod.json" -Raw).Trim() -eq '{}') "foreign mod kept"
+
   mod:
     runs-on: ubuntu-latest
     steps:
@@ -113,8 +174,10 @@ jobs:
           chmod +x "$fake/cmd.exe" "$fake/wslpath"
           # A fresh HOME (no Linux Herdr home); rustup and cargo keep theirs.
           export RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup} CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}
-          (unset HERDR_APP_HOME; HOME=$(mktemp -d) PATH="$fake:$PATH" REDPEN_OSRELEASE="$fake/osrelease" sh install.sh --no-pi --no-key)
+          (unset HERDR_APP_HOME; HOME=$(mktemp -d) PATH="$fake:$PATH" REDPEN_OSRELEASE="$fake/osrelease" sh install.sh --no-pi)
           test -x "$win/.config/herdr-app/mods/redpen/bin/redpen"
+          # Herdr takes keys on Windows: files on alt-shift-a, not ctrl-alt-a (AltGr).
+          grep -q '"alt-shift-a": "mod.open:redpen-files"' "$win/.config/herdr-app/keys.json"
           (unset HERDR_APP_HOME; HOME=$(mktemp -d) PATH="$fake:$PATH" REDPEN_OSRELEASE="$fake/osrelease" sh install.sh --uninstall --no-key)
           test ! -e "$win/.config/herdr-app/mods/redpen"
 

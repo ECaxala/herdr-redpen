@@ -21,6 +21,10 @@
   (Copy is offered), as above 100 KB elsewhere.
 - On native Windows the mod runs `mods\redpen\bin\redpen.exe`; the engine's own clipboard fallback says
   that Herdr copies there.
+- Windows without WSL (preview): `install.ps1` installs from PowerShell (`irm …/install.ps1 | iex`, same
+  options as install.sh), the release has `redpen-x86_64-pc-windows-msvc.zip`, CI tests the installer on
+  Windows. Files is bound to `alt-shift-a` on Windows, also from WSL (`ctrl-alt-a` is AltGr there).
+  `install.sh` under Git Bash or MSYS points to `install.ps1`.
 - `ctrl-enter` sends too (`cmd-enter` is the Windows key on Windows and unused on Linux).
 
 ## 0.4.1

@@ -14,7 +14,7 @@ A Herdr desktop mod with a Rust engine. `RECIPE.md` is the full brief; `README.m
 
 To add it to someone's Herdr: follow `~/.config/herdr-app/AGENTS.md` ("Layouts and mods
 other people made"), or run `install.sh` (it downloads the release with the engine for
-the machine). Before adding, tell the person: it runs `hc` (reads agents' terminals,
+the machine; on Windows without WSL, `install.ps1` in PowerShell). Before adding, tell the person: it runs `hc` (reads agents' terminals,
 sends text to them), `git`, `sh` and a clipboard tool, reads Claude Code and Pi session
 files and the repository they open, and downloads images a Markdown file links to.
 When Pi is installed, the installer also adds Redpen's Pi extension to
@@ -25,7 +25,8 @@ When changing it:
 - Keep `version` in step in `Cargo.toml` and every `mods/*/mod.json`; add a CHANGELOG entry.
 - `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`,
   `node --test test/*.test.mjs`, then `REDPEN_SRC=$PWD sh install.sh` (builds, installs, runs
-  `herdr-app check` on every mod).
+  `herdr-app check` on every mod). `install.ps1` is the PowerShell twin of `install.sh`: change
+  both together (`pwsh` runs it on macOS too, with `REDPEN_SRC`); CI tests both.
 - Try it in the app; `herdr-app do redpen.key:<key>` presses keys in a shown Redpen tab,
   `herdr-app shot` shows the window.
 - Redpen is its own product: no other annotation tool is named in code, docs or UI.

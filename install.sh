@@ -7,7 +7,8 @@
 # Options (after `sh -s --` when piped):
 #   --ref <tag>          install that release (default: the latest)
 #   --key <key>          shortcut for agent replies (default: cmd-shift-a on macOS, ctrl-shift-a elsewhere)
-#   --files-key <key>    shortcut for files (default: cmd-alt-a on macOS, ctrl-alt-a elsewhere)
+#   --files-key <key>    shortcut for files (default: cmd-alt-a on macOS, alt-shift-a in WSL,
+#                        ctrl-alt-a elsewhere)
 #   --quick-key <key>    shortcut for the quick annotation overlay (default: ctrl-shift-.)
 #   --no-key             don't touch keys.json
 #   --no-pi              don't install Redpen's Pi extension (installed by default
@@ -19,6 +20,7 @@
 # (${HERDR_APP_HOME:-~/.config/herdr-app}) and, if the shortcuts are free, three
 # lines in keys.json (backed up first). Never replaces another key.
 # REDPEN_SRC=<checkout> installs a local checkout (built with cargo).
+# Windows without WSL: use install.ps1 in PowerShell.
 
 set -eu
 
@@ -31,6 +33,11 @@ BIND=1
 PI=auto
 UNINSTALL=0
 case $(uname -s) in
+  MINGW*|MSYS*|CYGWIN*)
+    echo "This is Windows: install Redpen from PowerShell instead:" >&2
+    echo "  irm https://raw.githubusercontent.com/$REPO/main/install.ps1 | iex" >&2
+    echo "(With Herdr in WSL, run install.sh in the distro.)" >&2
+    exit 1 ;;
   Darwin) KEY=cmd-shift-a FILES_KEY=cmd-alt-a ;;
   *) KEY=ctrl-shift-a FILES_KEY=ctrl-alt-a ;;
 esac
@@ -39,13 +46,13 @@ while [ $# -gt 0 ]; do
   case $1 in
     --ref) REF=${2:?--ref needs a value}; shift ;;
     --key) KEY=${2:?--key needs a value}; shift ;;
-    --files-key) FILES_KEY=${2:?--files-key needs a value}; shift ;;
+    --files-key) FILES_KEY=${2:?--files-key needs a value}; FILES_KEY_SET=1; shift ;;
     --quick-key) QUICK_KEY=${2:?--quick-key needs a value}; shift ;;
     --no-key) BIND=0 ;;
     --pi) PI=1 ;;
     --no-pi) PI=0 ;;
     --uninstall) UNINSTALL=1 ;;
-    -h|--help) sed -n '2,20p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,23p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -58,6 +65,8 @@ done
 WSL=0
 if grep -qi microsoft "${REDPEN_OSRELEASE:-/proc/sys/kernel/osrelease}" 2>/dev/null; then
   WSL=1
+  # Herdr takes keys on Windows, where ctrl-alt is AltGr.
+  [ "${FILES_KEY_SET:-0}" = 1 ] || FILES_KEY=alt-shift-a
   if [ -z "${HERDR_APP_HOME:-}" ] && [ ! -d "$HOME_DIR" ]; then
     cmd=$(command -v cmd.exe 2>/dev/null || echo /mnt/c/Windows/System32/cmd.exe)
     profile=$(cd /mnt/c 2>/dev/null || true; "$cmd" /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r') || profile=

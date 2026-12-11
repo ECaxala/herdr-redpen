@@ -18,6 +18,7 @@ use serde_json::Value;
 use super::{Discovery, Reply, Session, Step, parse_line, replies_of};
 use crate::machine::Machine;
 
+/// For other machines: the same rules as [`super::locate`], in `sh`.
 const FIND: &str = r#"
 r="${XDG_STATE_HOME:-$HOME/.local/state}/redpen/pi/$1.json"
 if [ -f "$r" ]; then
@@ -26,13 +27,17 @@ if [ -f "$r" ]; then
   if [ -n "$t" ] && [ -f "$t" ]; then printf 'exact\n%s\n%s\n' "$t" "$l"; exit 0; fi
 fi
 a="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
-enc=$(printf '%s' "$2" | sed 's#^/##; s#[/\\:]#-#g')
+enc=$(printf '%s' "$2" | sed 's#^[/\\]##; s#[/\\:]#-#g')
 f=$(ls -t "$a/sessions/--$enc--"/*.jsonl 2>/dev/null | head -n 1)
 if [ -n "$f" ]; then printf 'folder\n%s\n' "$f"; fi
 exit 0
 "#;
 
+/// This computer is searched in Rust ([`super::locate`]); another machine with `FIND`.
 pub fn find(on: &Machine, pid: u64, cwd: &str) -> Result<Option<Session>> {
+    if on.name.is_none() {
+        return Ok(super::locate::pi(crate::apphost::env, pid, cwd));
+    }
     let out = on.sh(FIND, &[&pid.to_string(), cwd])?;
     let mut lines = out.lines();
     let discovery = match lines.next() {

@@ -57,7 +57,23 @@ pub fn root(dir: &str) -> Result<Value> {
     Ok(json!({ "root": root, "name": name }))
 }
 
-/// `rel` inside `root`, refusing `..` and absolute paths.
+/// `path` relative to `root` (itself when outside), with `/` between folders on
+/// every system: the mod and [`score`] split paths at `/`.
+pub fn rel_slash(path: &Path, root: &Path) -> String {
+    let rel = path.strip_prefix(root).unwrap_or(path).to_string_lossy();
+    to_slash(&rel, cfg!(windows))
+}
+
+/// Windows' `\` as `/`; elsewhere `\` is part of a name and stays.
+pub fn to_slash(path: &str, windows: bool) -> String {
+    if windows {
+        path.replace('\\', "/")
+    } else {
+        path.to_owned()
+    }
+}
+
+/// `rel` inside `root`, refusing `..` and absolute paths (`/x`, `C:\x`, `\\server\x`).
 fn inside(root: &str, rel: &str) -> Result<PathBuf> {
     let rel = Path::new(rel);
     if rel
@@ -91,12 +107,7 @@ pub fn tree(root: &str, rel: &str, hidden: bool) -> Result<Value> {
         }
         let name = entry.file_name().to_string_lossy().into_owned();
         let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
-        let path = entry
-            .path()
-            .strip_prefix(root)
-            .unwrap_or(entry.path())
-            .to_string_lossy()
-            .into_owned();
+        let path = rel_slash(entry.path(), Path::new(root));
         let icon = if is_dir {
             icons::for_folder(&name)
         } else {
@@ -128,12 +139,7 @@ pub fn find(root: &str, query: &str, hidden: bool, limit: usize) -> Result<Value
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
         }
-        let rel = entry
-            .path()
-            .strip_prefix(root)
-            .unwrap_or(entry.path())
-            .to_string_lossy()
-            .into_owned();
+        let rel = rel_slash(entry.path(), Path::new(root));
         if let Some(score) = score(&q, &rel) {
             hits.push((score, rel));
         }
@@ -284,6 +290,40 @@ mod tests {
         assert!(inside("/r", "../etc/passwd").is_err());
         assert!(inside("/r", "/etc/passwd").is_err());
         assert!(inside("/r", "docs/a.md").is_ok());
+    }
+
+    #[test]
+    fn paths_reach_the_mod_with_slashes() {
+        assert_eq!(to_slash(r"docs\a.md", true), "docs/a.md");
+        assert_eq!(to_slash(r"odd\name.md", false), r"odd\name.md");
+        let root = Path::new("r");
+        assert_eq!(
+            rel_slash(&root.join("docs").join("a.md"), root),
+            "docs/a.md"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_drive_and_share_paths_may_not_leave_the_root() {
+        assert!(inside(r"C:\r", r"C:\Windows\win.ini").is_err());
+        assert!(inside(r"C:\r", r"\\server\share\x").is_err());
+        assert!(inside(r"C:\r", r"\Windows").is_err());
+        assert!(inside(r"C:\r", "D:x").is_err());
+        assert!(inside(r"C:\r", "docs/a.md").is_ok());
+    }
+
+    #[test]
+    fn found_and_listed_paths_use_slashes() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().to_string_lossy().into_owned();
+        std::fs::create_dir_all(dir.path().join("docs").join("plans"))?;
+        std::fs::write(dir.path().join("docs").join("plans").join("x.md"), "# x")?;
+        let found = find(&root, "x.md", false, 5)?;
+        assert_eq!(found["files"][0]["path"], "docs/plans/x.md");
+        let listed = tree(&root, "docs/plans", false)?;
+        assert_eq!(listed["entries"][0]["path"], "docs/plans/x.md");
+        Ok(())
     }
 
     #[test]

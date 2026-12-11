@@ -18,6 +18,7 @@ use serde_json::Value;
 use super::{Discovery, Reply, Session, Step, parse_line, replies_of};
 use crate::machine::Machine;
 
+/// For other machines: the same rules as [`super::locate`], in `sh`.
 const FIND: &str = r#"
 d="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 id=$(sed -n 's/.*"sessionId" *: *"\([^"]*\)".*/\1/p' "$d/sessions/$1.json" 2>/dev/null | head -n 1)
@@ -32,7 +33,11 @@ if [ -n "$f" ]; then printf 'folder\n%s\n' "$f"; fi
 exit 0
 "#;
 
+/// This computer is searched in Rust ([`super::locate`]); another machine with `FIND`.
 pub fn find(on: &Machine, pid: u64, cwd: &str) -> Result<Option<Session>> {
+    if on.name.is_none() {
+        return Ok(super::locate::claude(crate::apphost::env, pid, cwd));
+    }
     let out = on.sh(FIND, &[&pid.to_string(), cwd])?;
     let mut lines = out.lines();
     let discovery = match lines.next() {

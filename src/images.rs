@@ -28,12 +28,31 @@ fn ext_of(name: &str) -> String {
     if ext.is_empty() { "png".into() } else { ext }
 }
 
+/// `path` relative to the app home, with `/` (as `image()` takes it).
 fn relative(path: &Path) -> String {
-    let home = crate::apphost::home();
-    path.strip_prefix(&home)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .into_owned()
+    crate::files::rel_slash(path, &crate::apphost::home())
+}
+
+/// A `file:` URL's path: `file:///C:/x.png` is `C:/x.png`, `file:///x.png` is `/x.png`.
+fn file_url_path(src: &str) -> &str {
+    let Some(rest) = src.strip_prefix("file://") else {
+        return src;
+    };
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    let b = rest.as_bytes();
+    let drive = b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':';
+    if drive { &rest[1..] } else { rest }
+}
+
+/// Absolute here, or a Windows drive or share path (`C:\x`, `C:/x`, `\\s\x`) anywhere.
+fn is_absolute(path: &str) -> bool {
+    let b = path.as_bytes();
+    Path::new(path).is_absolute()
+        || (b.len() >= 3
+            && b[0].is_ascii_alphabetic()
+            && b[1] == b':'
+            && matches!(b[2], b'/' | b'\\'))
+        || path.starts_with("\\\\")
 }
 
 /// A local image file, copied in (once per content).
@@ -89,11 +108,29 @@ pub fn cache_src(src: &str, dir: &Path) -> Option<String> {
         }
         return Some(relative(&target));
     }
-    let clean = src.strip_prefix("file://").unwrap_or(src);
-    let path = if Path::new(clean).is_absolute() {
+    let clean = file_url_path(src);
+    let path = if is_absolute(clean) {
         PathBuf::from(clean)
     } else {
         dir.join(clean)
     };
     cache_file(&path).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_urls_and_windows_paths() {
+        assert_eq!(file_url_path("file:///C:/x.png"), "C:/x.png");
+        assert_eq!(file_url_path("file:///home/u/x.png"), "/home/u/x.png");
+        assert_eq!(file_url_path("file://localhost/C:/x.png"), "C:/x.png");
+        assert_eq!(file_url_path("img/x.png"), "img/x.png");
+        assert!(is_absolute(r"C:\x.png"));
+        assert!(is_absolute("C:/x.png"));
+        assert!(is_absolute(r"\\server\x.png"));
+        assert!(!is_absolute("img/x.png"));
+        assert!(!is_absolute("C:x.png"));
+    }
 }

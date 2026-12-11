@@ -10,6 +10,7 @@
 //! left out on purpose.
 
 pub mod claude;
+mod locate;
 pub mod pi;
 
 use anyhow::{Context, Result, bail};

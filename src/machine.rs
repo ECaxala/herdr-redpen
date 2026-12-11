@@ -124,8 +124,13 @@ impl Machine {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
-    /// The last `max` bytes of a file there (all of a smaller one).
+    /// The last `max` bytes of a file there (all of a smaller one). Read in Rust
+    /// here, with `tail` on another machine.
     pub fn read_tail(&self, path: &str, max: usize) -> Result<Vec<u8>> {
+        if self.name.is_none() {
+            return read_tail_local(Path::new(path), max)
+                .with_context(|| format!("reading {path}"));
+        }
         let out = self.run("tail", &["-c", &max.to_string(), "--", path], None, None)?;
         if !out.status.success() {
             bail!(
@@ -143,6 +148,17 @@ impl Machine {
 }
 
 /// The first non-empty line of a program's output, for error messages.
+fn read_tail_local(path: &Path, max: usize) -> std::io::Result<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    let max = u64::try_from(max).unwrap_or(u64::MAX);
+    file.seek(SeekFrom::Start(len.saturating_sub(max)))?;
+    let mut out = Vec::new();
+    file.take(max).read_to_end(&mut out)?;
+    Ok(out)
+}
+
 pub fn first_line(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes)
         .lines()
@@ -160,6 +176,28 @@ mod tests {
     fn an_address_names_its_machine() {
         assert_eq!(Machine::of_address("vps/t7").name.as_deref(), Some("vps"));
         assert_eq!(Machine::of_address("t7").name, None);
+    }
+
+    #[test]
+    fn a_local_tail_is_the_files_end() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("s.jsonl");
+        std::fs::write(&path, "0123456789")?;
+        let here = Machine::default();
+        let p = path.to_string_lossy();
+        assert_eq!(here.read_tail(&p, 4)?, b"6789");
+        assert_eq!(here.read_tail(&p, 10)?, b"0123456789");
+        assert_eq!(here.read_tail(&p, 100)?, b"0123456789");
+        assert_eq!(here.read_tail(&p, 0)?, b"");
+        let big = "x".repeat(70_000) + "end";
+        std::fs::write(&path, &big)?;
+        assert_eq!(here.read_tail(&p, 3)?, b"end");
+        assert_eq!(here.read_tail(&p, 1 << 20)?.len(), big.len());
+        assert!(
+            here.read_tail(&dir.path().join("none").to_string_lossy(), 4)
+                .is_err()
+        );
+        Ok(())
     }
 
     #[cfg(unix)]

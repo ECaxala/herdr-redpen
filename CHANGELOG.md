@@ -10,6 +10,11 @@
   finds the home folder from `USERPROFILE` when `HOME` isn't set, and reads `config.toml` from
   `%APPDATA%\redpen\` on Windows (`XDG_CONFIG_HOME` still wins everywhere). Without any home folder it
   reports that instead of using `/`.
+- Sessions on this computer are found in Rust instead of a `sh` script (`sed`, `ls`), and a session's end is
+  read without `tail`: the same rules, faster, and ready for Windows. Claude Code's long project folders
+  (over 200 characters, cut and hashed by Claude) are found too. Other machines still use `sh`.
+- Paths in Files mode reach the mod with `/` on every system; `file:///C:/…` images and Windows drive paths
+  in Markdown are read as absolute paths.
 
 ## 0.4.1
 

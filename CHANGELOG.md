@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Find a file is now `f` (was `cmd-p` / `ctrl-p`): Herdr keeps `cmd-p` for its space picker, so Redpen's never arrived.
+  Rebind it under `[keys]` as `find_file`.
+- The file finder opens in the file list (from any pane), as wide as the list, and the keys stay there:
+  after `esc`, `/` finds a file again instead of starting a document search while the list shows as focused.
+  Moving to another pane closes it.
+- With nothing open (no reply or file chosen yet), the document pane shows the Redpen logo in the theme's colours
+  with a short hint, instead of a bare line of text. A folder has nothing to show either: moving onto one in the
+  file list (keys or click) shows the logo, unless a comment is being written.
 - Added the Redpen wordmark to the README and website: pink brackets, the original pen icon, and light and dark SVG variants.
 - Switching panes quickly (`pane.go`) away from Redpen and back no longer leaves no pane with the keyboard:
   Redpen only takes the keyboard while Herdr has its pane focused, and an older attempt stops retrying.

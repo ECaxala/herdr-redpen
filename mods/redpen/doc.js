@@ -4,7 +4,7 @@
 // inside it. Drawn into section [3].
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
-import { alpha, icon, isMark, kindLook, markIcon } from "./ui.js";
+import { alpha, emptyDoc, icon, isMark, kindLook, markIcon } from "./ui.js";
 import { visibleText } from "./cursor.js";
 import { KINDS } from "./feedback.js";
 import { codeBlockView } from "./code.js";
@@ -21,7 +21,7 @@ export function noteColor(kind, t) {
 /** Section [3]'s body: `v` is the Redpen view. */
 export function documentBody(v, t) {
   const doc = v.doc;
-  if (!doc) return div().p(16).text_size(12.5).text_color(t.dim).child(v.docHint ?? "Nothing open.");
+  if (!doc) return emptyDoc(t, v.docHint ?? "Choose a reply on the left.");
   if (doc.error) return v_flex().p(16).gap(8).text_size(12.5)
     .child(div().text_color(t.blocked).child(doc.error))
     .when(!!v.composer, (e) => e.child(composerView(v, t, v.composer)));

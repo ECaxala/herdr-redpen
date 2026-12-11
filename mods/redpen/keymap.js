@@ -21,7 +21,7 @@ export const ACTIONS = {
   pick_recipient: { scope: "global", label: "choose the agent", keys: ["t"] },
   send: { scope: "global", label: "send (new notes)", keys: ["S", "cmd-enter"] },
   send_all: { scope: "global", label: "send all notes again", keys: ["A"] },
-  find_file: { scope: "global", label: "open a file by name", keys: ["cmd-p", "ctrl-p"] },
+  find_file: { scope: "global", label: "open a file by name", keys: ["f"] },
   copy_feedback: { scope: "global", label: "copy the feedback", keys: ["Y"] },
   overall_note: { scope: "global", label: "overall note", keys: ["O"] },
   new_round: { scope: "global", label: "new round", keys: ["R"] },

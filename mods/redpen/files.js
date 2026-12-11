@@ -239,23 +239,23 @@ export function treeBody(v, t) {
     .child(Scrollbar.vertical("tree").absolute().inset_0());
 }
 
-/** The find-a-file panel (ctrl-p): a field, the best matches, enter opens. */
+/** The find-a-file panel (f, or / in the list): drawn in the list pane, over the tree, as wide as the pane. */
 export function finder(v, t, Input) {
   const results = v.finding?.results ?? [];
-  return div().id("finder-backdrop").absolute().inset_0().flex().justify_center().pt(70).bg(alpha(t.background, "88"))
+  return div().id("finder-backdrop").absolute().inset_0().flex().flex_col().pt(38).px(6).pb(6).bg(alpha(t.background, "88"))
     .on_mouse_down("left", (_e, cx) => { v.closeFinder(cx); })
-    .child(v_flex().id("finder").w(560).max_h(460).p(8).gap(4).rounded(10).bg(t.popover).border_1().border_color(t.border).shadow_lg()
+    .child(v_flex().id("finder").w_full().max_h(460).min_h(0).p(6).gap(4).rounded(8).bg(t.popover).border_1().border_color(t.border).shadow_lg()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .child(h_flex().h(30).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.accent)
+      .child(h_flex().h(30).flex_none().px(8).gap(6).items_center().rounded(6).border_1().border_color(t.accent)
         .child(div().text_color(t.dim).child(icon("file-text", 13)))
         .child(Input.new(v.findInput).flex_1().text_size(13)))
       .child(v_flex().id("finder-results").flex_1().min_h(0).overflow_y_scrollbar().gap(1)
         .when(!results.length, (e) => e.child(div().p(8).text_size(12).text_color(t.dim).child(v.finding?.query ? "No file matches." : "Type part of a file name.")))
-        .children(results.map((r, i) => h_flex().id(`fr-${i}`).px(8).py(4).gap(6).items_center().rounded(5).cursor_pointer()
+        .children(results.map((r, i) => h_flex().id(`fr-${i}`).px(6).py(4).gap(6).items_center().rounded(5).cursor_pointer()
           .bg(v.finding.cursor === i ? t.selected : "#00000000").hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => { v.finding.cursor = i; v.pickFound(cx); })
           .child(fileIcon(v, r.icon, t))
-          .child(div().flex_none().text_size(12.5).child(r.path.split("/").pop()))
+          .child(div().flex_shrink_0().max_w(180).truncate().text_size(12.5).child(r.path.split("/").pop()))
           .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(parentOf(r.path))))))
-      .child(div().px(4).text_size(10.5).text_color(t.dim).child("up, down: choose · enter: open · esc: close")));
+      .child(div().px(4).text_size(10.5).text_color(t.dim).child("↑↓ choose · enter open · esc close")));
 }

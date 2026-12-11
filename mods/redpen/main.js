@@ -28,7 +28,7 @@ import { codeBody, linesNote, paragraph, rowOfLine } from "./code.js";
 import { agentName, agentsBody, loadReplies, repliesBody, spaceAgents } from "./messages.js";
 import { fileIcon, finder, loadDir, openFile, openFolder, reveal, rows as treeRows, saveReview as saveFilesReview, startFolder, treeBody } from "./files.js";
 import { keyCard, notesBody, picker } from "./notes.js";
-import { block, button, icon, keyCap, showKey } from "./ui.js";
+import { block, button, emptyDoc, icon, keyCap, showKey } from "./ui.js";
 import { lineColumns, markHit } from "./marks.js";
 import { CODE_BLOCK_STYLES, ICON_STYLES, parseColors } from "./colors.js";
 import { ensurePanes, MODES, paneName, ORIGINS, paneOf, PANES, PARTS, redpenTab, REQUEST } from "./launch.js";
@@ -206,6 +206,8 @@ class Session {
   paneFocused(part) {
     if (this.peek && this.peek !== part) this.peek = null;
     if (partOf(this._focus) === part) return;
+    // The finder belongs to the file list: moving to another pane closes it.
+    if (this.finding && part !== "list") this.finding = null;
     this._focus = part === "list" ? (this.mode === "messages" ? this.listFocus : 1) : part === "doc" ? 3 : 4;
     this.visual = null;
     this.redraw();
@@ -218,7 +220,7 @@ class Session {
   get codeScroll() { return this.viewOf("doc")?.codeScroll ?? NO_SCROLL; }
   get treeScroll() { return this.viewOf("list")?.treeScroll ?? NO_SCROLL; }
   get search() { return this.viewOf("doc")?.search ?? NO_INPUT; }
-  get findInput() { return this.viewOf("doc")?.findInput ?? NO_INPUT; }
+  get findInput() { return this.viewOf("list")?.findInput ?? NO_INPUT; }
 
   // The open document and its review, for the mode shown.
   get doc() { return this.docs[this.mode]; }
@@ -456,8 +458,18 @@ class Session {
     if (i < 0) return;
     this.files.cursor = i;
     this.focus = 1;
+    if (list[i].dir) this.showFolder();
     this.treeOpen(list[i], cx, { toggle: true });
     cx.notify();
+  }
+
+  /** A folder has nothing to show: the document pane goes back to the logo (unless a comment is being written). */
+  showFolder() {
+    if (this.composer || !this.docs.files) return;
+    this.docs.files = null;
+    this.visual = null;
+    this.match = null;
+    this.cursor = 0;
   }
 
   treeOpen(row, cx, { toggle = false } = {}) {
@@ -504,6 +516,8 @@ class Session {
 
   openFinder(cx) {
     if (this.mode !== "files" || !this.files?.root) return;
+    this.focus = 1;
+    this.visual = null;
     this.finding = { query: "", results: [], cursor: 0 };
     this.findInput.set_value("");
     this.findInput.focus();
@@ -1092,7 +1106,8 @@ class Session {
       f.cursor = Math.max(0, Math.min(list.length - 1, i));
       this.treeScroll.scroll_to_item(f.cursor);
       const row = list[f.cursor];
-      if (!row.dir) this.treeOpen(row, cx);
+      if (row.dir) this.showFolder();
+      else this.treeOpen(row, cx);
     };
     const row = list[Math.min(f.cursor, list.length - 1)];
     switch (action) {
@@ -1303,7 +1318,7 @@ class Session {
       .track_focus(view.handle)
       .on_key_down((e, cx) => this.key(view, e, cx))
       .on_key_up((e, cx) => this.keyUp(view, e, cx))
-      .on_mouse_down("left", (_e, cx) => { if (!this.cardOpen && !this.composer && !this.searching && !this.finding) view.handle.focus(); this.paneFocused(view.part); cx.notify(); })
+      .on_mouse_down("left", (_e, cx) => { this.paneFocused(view.part); if (!this.cardOpen && !this.composer && !this.searching && !this.finding) view.handle.focus(); cx.notify(); })
       .on_size_change((size, cx) => view.resized(size, cx));
     if (view.part === "list") {
       const list = root.child(this.modeBar(t));
@@ -1314,7 +1329,8 @@ class Session {
           .child(this.footer(t, "list"));
       }
       return list.child(block("s1", t, { title: this.files?.name ? `Files · ${this.files.name}` : "Files", active: this.focus === 1, body: treeBody(this, t), onFocus: focusOn(1) }))
-        .child(this.footer(t, "list"));
+        .child(this.footer(t, "list"))
+        .when(!!this.finding, (e) => e.child(finder(this, t, Input)));
     }
     if (view.part === "notes") {
       return root.child(this.notesBar(t))
@@ -1329,7 +1345,6 @@ class Session {
         .child(Input.new(this.search).flex_1().text_size(12.5))))
       .child(this.footer(t, "doc"))
       .when(this.picking, (e) => e.child(picker(this, t)))
-      .when(!!this.finding, (e) => e.child(finder(this, t, Input)))
       .when(this.help, (e) => e.child(keyCard(this, t)));
   }
 
@@ -1388,7 +1403,7 @@ class Session {
 
   docBody(t) {
     const doc = this.doc;
-    if (this.mode === "files" && !doc) return div().p(16).text_size(12.5).text_color(t.dim).child(this.files?.root ? "Choose a file on the left, or press ctrl-p." : "");
+    if (this.mode === "files" && !doc) return emptyDoc(t, this.files?.root ? `Choose a file on the left, or press ${this.cap("find_file")}.` : "");
     if (doc?.view === "code" && !doc.error) return codeBody(this, t);
     if (doc?.view === "image") {
       return v_flex().id("img-scroll").size_full().overflow_y_scrollbar().p(16).gap(8)
@@ -1585,6 +1600,8 @@ export default class RedpenPane extends View {
     const busy = () => this.s.cardOpen || this.s.searching || this.s.finding;
     const grab = () => {
       if (this.part === "doc" && this.s.composer) { this.s.composer.text.focus(); return true; }
+      if (this.part === "list" && this.s.finding) { this.findInput.focus(); return true; }
+      if (this.part === "doc" && this.s.searching) { this.search.focus(); return true; }
       if (this.handle.is_focused()) return true;
       try { this.handle.focus(); } catch { /* not drawn yet */ }
       return false;

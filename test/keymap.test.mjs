@@ -30,3 +30,12 @@ test("the person's keys replace the defaults and mistakes are reported", () => {
 test("the defaults bind no key twice in one scope", () => {
   assert.deepEqual(keymap().problems, []);
 });
+
+test("no default key is one Herdr binds for the whole app", () => {
+  // Herdr's global keys win over a mod's, so these would never reach Redpen.
+  const herdr = ["cmd-p", "cmd-shift-p", "cmd-t", "cmd-w", "cmd-n", "cmd-d", "cmd-b", "cmd-f", "cmd-,", "cmd-/",
+    "ctrl-shift-p", "ctrl-shift-t", "ctrl-shift-f", "ctrl-shift-b", "ctrl-shift-l"];
+  const map = keymap();
+  for (const k of herdr) for (const table of Object.values(map.tables)) assert.equal(table.get(k), undefined, k);
+  assert.deepEqual(feed(map, ["doc", "global"], "", "f"), { action: "find_file" });
+});

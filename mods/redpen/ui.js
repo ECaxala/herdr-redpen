@@ -101,3 +101,18 @@ export function clock(at) {
   const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
 }
+
+/** The Redpen logo, drawn in the theme: the wordmark in `word`, brackets and pen in `mark`. */
+export function logo(t, width = 240, { word = t.muted, mark = t.ansi1 } = {}) {
+  const w = width, h = Math.round((width * 82) / 392);
+  return div().relative().w(w).h(h).flex_none()
+    .child(svg("mods/redpen/logo/word.svg").absolute().top(0).left(0).w(w).h(h).text_color(word))
+    .child(svg("mods/redpen/logo/mark.svg").absolute().top(0).left(0).w(w).h(h).text_color(mark));
+}
+
+/** What the document pane shows with nothing open: the logo and a quiet hint. */
+export function emptyDoc(t, hint) {
+  return v_flex().id("doc-empty").size_full().items_center().justify_center().gap(14).p(24)
+    .child(logo(t))
+    .when(!!hint, (e) => e.child(div().max_w(360).text_center().text_size(12.5).text_color(t.dim).child(hint)));
+}

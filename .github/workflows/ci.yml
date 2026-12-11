@@ -87,6 +87,8 @@ jobs:
           printf '#!/bin/sh\nprintf "C:\\\\Users\\\\me\\r\\n"\n' > "$fake/cmd.exe"
           printf '#!/bin/sh\n[ "$2" = "C:\\\\Users\\\\me" ] && echo "%s"\n' "$win" > "$fake/wslpath"
           chmod +x "$fake/cmd.exe" "$fake/wslpath"
+          # A fresh HOME (no Linux Herdr home); rustup and cargo keep theirs.
+          export RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup} CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}
           (unset HERDR_APP_HOME; HOME=$(mktemp -d) PATH="$fake:$PATH" REDPEN_OSRELEASE="$fake/osrelease" sh install.sh --no-pi --no-key)
           test -x "$win/.config/herdr-app/mods/redpen/bin/redpen"
           (unset HERDR_APP_HOME; HOME=$(mktemp -d) PATH="$fake:$PATH" REDPEN_OSRELEASE="$fake/osrelease" sh install.sh --uninstall --no-key)

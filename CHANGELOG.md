@@ -15,6 +15,13 @@
   (over 200 characters, cut and hashed by Claude) are found too. Other machines still use `sh`.
 - Paths in Files mode reach the mod with `/` on every system; `file:///C:/…` images and Windows drive paths
   in Markdown are read as absolute paths.
+- Long texts (a review, a draft, the feedback over 8000 characters) reach the engine through a file in
+  `<home>/data/redpen/in/` instead of the command line, which Windows caps at 32 767 characters. The engine
+  reads only files there and deletes them. On Windows, sending is refused above 30 000 characters
+  (Copy is offered), as above 100 KB elsewhere.
+- On native Windows the mod runs `mods\redpen\bin\redpen.exe`; the engine's own clipboard fallback says
+  that Herdr copies there.
+- `ctrl-enter` sends too (`cmd-enter` is the Windows key on Windows and unused on Linux).
 
 ## 0.4.1
 

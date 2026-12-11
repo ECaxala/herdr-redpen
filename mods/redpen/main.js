@@ -462,7 +462,7 @@ class Session {
     cx.spawn(async (cx) => {
       try {
         if (empty) await engine("draft-drop", ["--key", key]);
-        else await engine("draft-put", ["--key", key, "--", JSON.stringify(review)]);
+        else await engine("draft-put", ["--key", key], { text: JSON.stringify(review) });
       } catch (e) { this.say(`Couldn't save the notes: ${errorText(e)}`, "error", cx); cx.notify(); }
     });
   }
@@ -553,7 +553,7 @@ class Session {
     const ask = (this.finding.ask = {});
     cx.spawn(async (cx) => {
       try {
-        const r = await engine("find", ["--root", this.files.root, "--limit", "40", ...(this.files.hidden ? ["--hidden"] : []), "--", query]);
+        const r = await engine("find", ["--root", this.files.root, "--limit", "40", ...(this.files.hidden ? ["--hidden"] : [])], { text: query });
         if (this.finding?.ask !== ask) return;
         this.finding.query = query;
         this.finding.results = r.files;
@@ -912,7 +912,7 @@ class Session {
     const mode = this.mode;
     cx.spawn(async (cx) => {
       try {
-        const r = await engine("send", ["--terminal", to, ...(force ? ["--force"] : []), "--", text]);
+        const r = await engine("send", ["--terminal", to, ...(force ? ["--force"] : [])], { text });
         if (r.sent) {
           const a = spaceAgents(this.space).find((x) => x.address === to);
           notify({ title: `Sent to ${agentName(a)}`, body: `${notes.length} note${notes.length === 1 ? "" : "s"}`, level: "success" });

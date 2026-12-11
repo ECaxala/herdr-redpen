@@ -3,7 +3,9 @@
 //! Every op prints one JSON object on stdout; on failure `{"error": "…"}` and
 //! exit 1. Arguments are `--key value` and `--flag`; after `--` everything is
 //! positional, so callers put `--` before paths and text. Text (Markdown, notes,
-//! feedback) is the one argument after `--`.
+//! feedback) is the one argument after `--`, or, when long, `--text-file F`: a
+//! file the mod wrote in `<home>/data/redpen/in/`, read and then deleted (Windows
+//! caps a command line at 32 767 characters).
 //!
 //! Ops:
 //! - `version` → `{version}`
@@ -25,7 +27,9 @@
 //!   reason, replies: [{id, at, prompt, markdown}]}`, newest first (see [`crate::agents`])
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -129,11 +133,19 @@ impl Args {
         self.pairs.contains_key(key)
     }
 
-    /// The one positional argument: text after `--`.
+    /// The text: the one argument after `--`, or the file `--text-file` names.
     pub fn text(&self) -> Result<String> {
-        match self.positional.as_slice() {
-            [one] => Ok(one.clone()),
-            _ => bail!("{}: give the text as one argument after --", self.op),
+        self.text_in(&crate::apphost::data_dir().join("in"))
+    }
+
+    fn text_in(&self, inbox: &Path) -> Result<String> {
+        match (self.get("text-file"), self.positional.as_slice()) {
+            (Some(file), []) => take_text_file(Path::new(file), inbox),
+            (None, [one]) => Ok(one.clone()),
+            _ => bail!(
+                "{}: give the text as one argument after --, or --text-file",
+                self.op
+            ),
         }
     }
 
@@ -145,9 +157,61 @@ impl Args {
     }
 }
 
+/// Texts the mod left and nobody read are removed after this long.
+const INBOX_HOURS: u64 = 1;
+
+/// Reads and deletes a text file the mod wrote; only files directly in `inbox`.
+fn take_text_file(file: &Path, inbox: &Path) -> Result<String> {
+    let shown = file.display();
+    let real = file
+        .canonicalize()
+        .with_context(|| format!("--text-file {shown}"))?;
+    let inbox = inbox
+        .canonicalize()
+        .with_context(|| format!("--text-file {shown}: no {}", inbox.display()))?;
+    if real.parent() != Some(inbox.as_path()) || !real.is_file() {
+        bail!("--text-file {shown} isn't one of Redpen's texts");
+    }
+    let text = std::fs::read_to_string(&real).with_context(|| format!("reading {shown}"))?;
+    let _ = std::fs::remove_file(&real);
+    crate::store::prune(&inbox, Duration::from_secs(INBOX_HOURS * 3600));
+    Ok(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_text_comes_from_a_file_in_the_inbox_once() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let inbox = dir.path().join("in");
+        std::fs::create_dir_all(&inbox)?;
+        let file = inbox.join("a.txt");
+        let long = "ä".repeat(40_000);
+        std::fs::write(&file, &long)?;
+        let file_arg = file.to_string_lossy().into_owned();
+        let a = args(&["send", "--terminal", "t7", "--text-file", &file_arg])?;
+        assert_eq!(a.text_in(&inbox)?, long);
+        assert!(!file.exists(), "read once, then deleted");
+        assert!(a.text_in(&inbox).is_err(), "a missing file is an error");
+
+        let outside = dir.path().join("b.txt");
+        std::fs::write(&outside, "x")?;
+        let outside_arg = outside.to_string_lossy().into_owned();
+        assert!(
+            args(&["copy", "--text-file", &outside_arg])?
+                .text_in(&inbox)
+                .is_err()
+        );
+        assert!(outside.exists(), "files elsewhere are left alone");
+
+        std::fs::write(&file, "x")?;
+        let both = args(&["copy", "--text-file", &file_arg, "--", "y"])?;
+        assert!(both.text_in(&inbox).is_err(), "one or the other");
+        assert_eq!(args(&["copy", "--", "y"])?.text_in(&inbox)?, "y");
+        Ok(())
+    }
 
     fn args(list: &[&str]) -> Result<Args> {
         Args::parse(&list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>())

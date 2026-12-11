@@ -19,7 +19,7 @@ export const ACTIONS = {
   section_3: { scope: "global", label: "document", keys: ["3"] },
   section_4: { scope: "global", label: "notes", keys: ["4"] },
   pick_recipient: { scope: "global", label: "choose the agent", keys: ["t"] },
-  send: { scope: "global", label: "send (new notes)", keys: ["S", "cmd-enter"] },
+  send: { scope: "global", label: "send (new notes)", keys: ["S", "cmd-enter", "ctrl-enter"] },
   send_all: { scope: "global", label: "send all notes again", keys: ["A"] },
   find_file: { scope: "global", label: "open a file by name", keys: ["f"] },
   copy_feedback: { scope: "global", label: "copy the feedback", keys: ["Y"] },

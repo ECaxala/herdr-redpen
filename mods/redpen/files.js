@@ -129,7 +129,7 @@ export function saveReview(v, cx) {
   if (!f?.root || !review) return;
   const body = JSON.stringify({ round: review.round, last: v.docs.files?.path ?? review.last ?? null });
   cx.spawn(async (cx) => {
-    try { await engine("review-put", ["--root", f.root, "--", body]); }
+    try { await engine("review-put", ["--root", f.root], { text: body }); }
     catch (e) { v.say(`Couldn't save the notes: ${errorText(e)}`, "error", cx); cx.notify(); }
   });
 }

@@ -62,7 +62,7 @@ pub fn draft_drop(key: &str) -> Result<Value> {
 }
 
 /// Removes files in `dir` older than `age`.
-fn prune(dir: &Path, age: Duration) {
+pub fn prune(dir: &Path, age: Duration) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

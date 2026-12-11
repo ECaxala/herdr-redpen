@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added the Redpen wordmark with a red pencil to the README and website.
+- Added the Redpen wordmark to the README and website: pink brackets, the original pen icon, and light and dark SVG variants.
 
 ## 0.3.5
 

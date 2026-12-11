@@ -1,5 +1,9 @@
 <h1 align="center">
-  <img src="site/img/redpen-logo.svg" alt="Redpen" width="320">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/img/redpen-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="site/img/redpen-logo-light.svg">
+    <img src="site/img/redpen-logo.svg" alt="Redpen" width="320">
+  </picture>
 </h1>
 
 <p align="center">

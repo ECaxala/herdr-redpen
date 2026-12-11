@@ -25,6 +25,7 @@ import { documentBody, wholeBlock } from "./doc.js";
 import { composerView } from "./composer.js";
 import { blockAtLine, blockRange, codeComposerLine, markdownLines, previewComposerBlock } from "./markdown.js";
 import { codeBody, linesNote, paragraph, rowOfLine } from "./code.js";
+import { searchIndex } from "./search.js";
 import { agentName, agentsBody, loadReplies, repliesBody, spaceAgents } from "./messages.js";
 import { fileIcon, finder, loadDir, openFile, openFolder, reveal, rows as treeRows, saveReview as saveFilesReview, startFolder, treeBody } from "./files.js";
 import { keyCard, notesBody, picker } from "./notes.js";
@@ -188,6 +189,7 @@ class Session {
   get focus() { return this._focus; }
   set focus(n) {
     const before = partOf(this._focus);
+    this.leaveSearch(partOf(n));
     this._focus = n;
     if (n === 1 || n === 2) this.listFocus = n;
     if (partOf(n) !== before) this.movePane(partOf(n));
@@ -206,11 +208,16 @@ class Session {
   paneFocused(part) {
     if (this.peek && this.peek !== part) this.peek = null;
     if (partOf(this._focus) === part) return;
-    // The finder belongs to the file list: moving to another pane closes it.
-    if (this.finding && part !== "list") this.finding = null;
+    this.leaveSearch(part);
     this._focus = part === "list" ? (this.mode === "messages" ? this.listFocus : 1) : part === "doc" ? 3 : 4;
     this.visual = null;
     this.redraw();
+  }
+
+  // Don't let an inactive pane's search field consume the next pane's keys.
+  leaveSearch(part) {
+    if (part !== "doc") this.searching = false;
+    if (part !== "list") this.finding = null;
   }
 
   // Native handles belong to the pane copy that draws them (a handle made in
@@ -1283,19 +1290,19 @@ class Session {
     return this.mdNote(b, i, null, null, whole.quote);
   }
 
+  searchResults() {
+    const doc = this.doc, query = this.search.value();
+    if (this.searchCache?.doc !== doc || this.searchCache?.query !== query || this.searchCache?.view !== doc?.view) {
+      this.searchCache = { doc, query, view: doc?.view, ...searchIndex(doc, query) };
+    }
+    return this.searchCache;
+  }
+
   findNext(dir, cx) {
     const q = this.search.value().trim();
     const doc = this.doc;
     if (!q || !doc) return;
-    const smart = q !== q.toLowerCase();
-    const norm = (s) => (smart ? s : s.toLowerCase());
-    const needle = norm(q);
-    const units = doc.view === "code" ? doc.plain : (doc.blocks ?? []).map((b) => b.md);
-    const hits = [];
-    units.forEach((text, i) => {
-      const hay = norm(text);
-      for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) hits.push({ block: i, start: at, end: at + q.length });
-    });
+    const { hits } = this.searchResults();
     if (!hits.length) { this.match = null; this.say(`"${q}" isn't in the document.`, "info", cx); return; }
     const here = this.match ?? { block: this.cursor, start: dir > 0 ? -1 : Infinity };
     const after = (h) => h.block > here.block || (h.block === here.block && h.start > here.start);
@@ -1342,7 +1349,8 @@ class Session {
       .child(block("s3", t, { title: this.docTitle(), active: this.focus === 3, extra: this.docExtra(t) ?? (this.peek === "doc" ? h_flex().gap(4).items_center().child(keyCap(showKey(this.cap("search")), t)).child(div().text_size(11).text_color(t.dim).child("search")) : null), body: this.docBody(t), onFocus: focusOn(3) }))
       .when(this.searching, (e) => e.child(h_flex().h(30).mx(6).mb(6).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.accent)
         .child(div().text_size(12).text_color(t.dim).child("/"))
-        .child(Input.new(this.search).flex_1().text_size(12.5))))
+        .child(Input.new(this.search).flex_1().text_size(12.5))
+        .when(!!this.search.value().trim(), bar => bar.child(div().text_size(11).text_color(t.muted).child(`${this.searchResults().hits.length} matches`)))))
       .child(this.footer(t, "doc"))
       .when(this.picking, (e) => e.child(picker(this, t)))
       .when(this.help, (e) => e.child(keyCard(this, t)));
@@ -1541,6 +1549,7 @@ export default class RedpenPane extends View {
     this.codeScroll = VirtualListScrollHandle.new();
     this.treeScroll = VirtualListScrollHandle.new();
     this.search = InputState.new({ placeholder: "Search the document…" });
+    this.search.on("change", (_e, cx) => { if (s.searching) { s.match = null; cx.notify(); } });
     this.search.on("submit", (_e, cx) => { s.findNext(1, cx); s.searching = false; s.handle.focus(); cx.notify(); });
     this.findInput = InputState.new({ placeholder: "File name…" });
     this.findInput.on("change", (_e, cx) => s.findFiles(cx));

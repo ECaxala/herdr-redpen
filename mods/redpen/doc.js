@@ -53,7 +53,8 @@ function blockView(v, t, b, i, notes) {
   const struck = whole.some((n) => n.kind === "strike");
   const approved = !struck && whole.some((n) => n.kind === "approve");
   let body;
-  if (coloredCode(v, b, i, notes)) {
+  const hits = v.searching ? v.searchResults().byBlock.get(i) : v.match?.block === i ? [v.match] : null;
+  if (!hits?.length && coloredCode(v, b, i, notes)) {
     body = codeBlockView(v, t, b, { strike: struck ? t.ansi1 : null });
   } else if (b.kind === "image") {
     body = v_flex().gap(4).children(b.images.map((img, k) => {
@@ -68,7 +69,7 @@ function blockView(v, t, b, i, notes) {
     for (const n of notes) if (n.start != null) view = view.highlight_range(n.start, n.end, noteColor(n.kind, t));
     const vis = v.visual?.block === i ? v.visual : null;
     if (vis) view = view.highlight_range(Math.min(vis.anchor, vis.head), Math.max(vis.anchor, vis.head) + 1, alpha(t.accent, "55"));
-    if (v.match?.block === i) view = view.highlight_range(v.match.start, v.match.end, alpha(t.ansi3, "66"));
+    for (const hit of hits ?? []) view = view.highlight_range(hit.start, hit.end, alpha(t.ansi3, "66"));
     body = view;
   }
   const marks = notes.filter((n) => !n.continuation && isMark(n));

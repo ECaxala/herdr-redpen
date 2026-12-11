@@ -8,6 +8,7 @@
 #   --ref <tag>          install that release (default: the latest)
 #   --key <key>          shortcut for agent replies (default: cmd-shift-a on macOS, ctrl-shift-a elsewhere)
 #   --files-key <key>    shortcut for files (default: cmd-alt-a on macOS, ctrl-alt-a elsewhere)
+#   --quick-key <key>    shortcut for the quick annotation overlay (default: ctrl-shift-.)
 #   --no-key             don't touch keys.json
 #   --no-pi              don't install Redpen's Pi extension (installed by default
 #                        when Pi is on this machine: it tells Redpen which session
@@ -15,7 +16,7 @@
 #   --uninstall          remove the mods, the shortcuts and the Pi extension
 #
 # Run it again to update. Writes mods/redpen*/ in your Herdr home
-# (${HERDR_APP_HOME:-~/.config/herdr-app}) and, if the shortcuts are free, two
+# (${HERDR_APP_HOME:-~/.config/herdr-app}) and, if the shortcuts are free, three
 # lines in keys.json (backed up first). Never replaces another key.
 # REDPEN_SRC=<checkout> installs a local checkout (built with cargo).
 
@@ -25,6 +26,7 @@ REPO="ECaxala/herdr-redpen"
 HOME_DIR=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 PI_DIR=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
 REF=
+QUICK_KEY=ctrl-shift-.
 BIND=1
 PI=auto
 UNINSTALL=0
@@ -38,6 +40,7 @@ while [ $# -gt 0 ]; do
     --ref) REF=${2:?--ref needs a value}; shift ;;
     --key) KEY=${2:?--key needs a value}; shift ;;
     --files-key) FILES_KEY=${2:?--files-key needs a value}; shift ;;
+    --quick-key) QUICK_KEY=${2:?--quick-key needs a value}; shift ;;
     --no-key) BIND=0 ;;
     --pi) PI=1 ;;
     --no-pi) PI=0 ;;
@@ -177,7 +180,7 @@ done
 echo "engine $("$HOME_DIR/mods/redpen/bin/redpen" --version)"
 
 # 0.1 opened a dialog with mod.open:redpen; 0.2 opens a tab through the launchers.
-keys sync "$KEY" redpen-messages "$FILES_KEY" redpen-files
+keys sync "$KEY" redpen-messages "$FILES_KEY" redpen-files "$QUICK_KEY" redpen-quick
 
 # Pi: when it is on this machine (or asked for with --pi), Redpen's extension
 # records which session file each Pi process writes, so replies are exact.
@@ -200,4 +203,4 @@ if command -v herdr-app >/dev/null 2>&1; then
 else
   echo "note   herdr-app not on PATH; run: herdr-app check $HOME_DIR/mods/redpen"
 fi
-echo "Done. $KEY: annotate an agent's replies · $FILES_KEY: annotate files · or \"Redpen\" in the command palette."
+echo "Done. $KEY: annotate an agent's replies · $FILES_KEY: annotate files · $QUICK_KEY: quick annotation · or \"Redpen\" in the command palette."

@@ -1,6 +1,7 @@
 {
   "global": {
     "cmd-shift-a": "mod.open:redpen-messages",
-    "cmd-alt-a": "mod.open:redpen-files"
+    "cmd-alt-a": "mod.open:redpen-files",
+    "ctrl-shift-.": "mod.open:redpen-quick"
   }
 }

@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+
+- Document search highlights all matches as you type, in Markdown and source, with a live count.
+
+- Quick annotation (`ctrl-shift-.`) opens over the current agent pane; choose a recent reply and send a note without switching tabs.
+- Leaving document search for the file list releases `/` back to the file finder.
 
 - Find a file is now `f` (was `cmd-p` / `ctrl-p`): Herdr keeps `cmd-p` for its space picker, so Redpen's never arrived.
   Rebind it under `[keys]` as `find_file`.

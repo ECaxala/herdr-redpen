@@ -1,7 +1,7 @@
 {
   "place": "none",
   "title": "Redpen: files",
-  "version": "0.3.5",
+  "version": "0.4.0",
   "homepage": "https://github.com/ECaxala/herdr-redpen",
   "overlay": { "kind": "window", "width": 2, "height": 2, "frame": "none" }
 }

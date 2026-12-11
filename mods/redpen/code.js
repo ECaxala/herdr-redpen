@@ -5,6 +5,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, v_virtual_list, Scrollbar } from "gpui-base";
 import { alpha, icon, isMark, kindLook, markGlyph } from "./ui.js";
+import { markedRuns } from "./search.js";
 import { MARK_GAP, MARK_STEP } from "./marks.js";
 import { noteColor } from "./doc.js";
 import { KINDS } from "./feedback.js";
@@ -20,8 +21,9 @@ const COMPOSER_CHROME = 76; // panel padding, title, buttons and gaps
 export const CHAR_WIDTH = TEXT * 0.6;
 
 /** One highlighted line's runs, `[text, class index]`, as coloured text. */
-export function runsView(runs, colors, { strike = null, classes = CLASSES } = {}) {
-  return runs.map(([text, c]) => div().flex_none().text_color(strike ?? colors[classes[c]] ?? colors.plain)
+export function runsView(runs, colors, { strike = null, classes = CLASSES, hits, highlight } = {}) {
+  return markedRuns(runs, hits).map(([text, c, marked]) => div().flex_none().text_color(strike ?? colors[classes[c]] ?? colors.plain)
+    .when(!!marked, e => e.bg(highlight))
     .when(!!strike, (e) => e.line_through()).child(text.replace(/\t/g, "    ")));
 }
 
@@ -67,6 +69,7 @@ export function codeBody(v, t) {
   let composerTop = 0;
   for (let i = 0; i < composerIndex; i++) composerTop += heights[i];
   v.codeRowsCache = rows;
+  const liveHits = v.searching ? v.searchResults().byBlock : null;
   const colors = palette(t, v.syntaxColors);
   const classes = doc.file.classes ?? [];
   const shaded = new Map();
@@ -114,7 +117,8 @@ export function codeBody(v, t) {
             .child(div().w(width).flex_none().pr(8).text_right().text_color(cursor ? t.foreground : t.dim).text_size(11.5).child(String(l + 1)))
             .child(h_flex().min_w(0).overflow_hidden().whitespace_nowrap()
               .when(strike, (e) => e.line_through().opacity(0.75))
-              .children(runsView(doc.lines[l], colors, { strike: strike ? t.ansi1 : null, classes: classes.length ? classes : CLASSES })))
+              .children(runsView(doc.lines[l], colors, { strike: strike ? t.ansi1 : null, classes: classes.length ? classes : CLASSES,
+                hits: liveHits ? liveHits.get(l) : v.match?.block === l ? [v.match] : null, highlight: alpha(t.ansi3, "66") })))
             .when(marks.length > 0, (e) => e.child(h_flex().ml(MARK_GAP).gap(MARK_STEP - 13).flex_none().children(marks.map((n) => markGlyph(t, n)))))
             .child(div().flex_1()));
         }

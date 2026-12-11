@@ -55,7 +55,9 @@ of retyping quotes into the prompt, open Redpen: select the passages, mark them,
 
 ## What it does
 
-Redpen opens as a tab of its own, one per space, with two modes:
+**Quick annotation** (`ctrl-shift-.`): from an agent pane, pick one of its five latest replies, write a note and send it back without opening a tab. Escape dismisses the overlay and discards its temporary notes.
+
+For a full review, Redpen opens a tab of its own, one per space, with two modes:
 
 - **Replies** (`cmd-shift-a`): the space's agents on the left, the last 25 replies of the
   chosen one below, the reply as a document in the middle.
@@ -124,7 +126,7 @@ buttons) and in its bottom row; let go and they hide again.
 |---|---|
 | anywhere | `3` document · `4` notes · `t` choose the agent · `S` send · `A` send all again · `Y` copy · `O` overall note · `R` new round · `r` reload · `f` find a file · hold `?` keys · `q` back to your tab |
 | lists | `m` replies/files · `Tab` agents/replies (left pane) · `j`/`k` · `gg`/`G` · `ctrl-d`/`ctrl-u` · `enter` open · `h`/`l` close/open folder · `/` find a file · `.` hidden files |
-| document | `j`/`k` block or line · `{`/`}` heading or paragraph · `/` search, `n`/`N` · `c` comment · `a` looks good · `d` delete · `F` file note · `o` rendered/source · `v` select · `V` select lines |
+| document | `j`/`k` block or line · `{`/`}` heading or paragraph · `/` highlights matches as you type; Enter jumps to a match, `n`/`N` moves forward/back · `c` comment · `a` looks good · `d` delete · `F` file note · `o` rendered/source · `v` select · `V` select lines |
 | selecting | `h j k l w b e 0 $` move · `c` `a` `d` mark · `y` copy · `esc` cancel |
 | notes `[4]` | `j`/`k` · `enter` go to · `e` edit · `x` remove |
 | comment editor | `enter` save to the review · `shift-enter` new line · `esc` cancel |
@@ -189,13 +191,14 @@ curl -fsSL https://raw.githubusercontent.com/ECaxala/herdr-redpen/main/install.s
 
 It downloads the release for your machine (the mods and the `redpen` engine), copies
 `mods/redpen*` into your Herdr home (`$HERDR_APP_HOME`, default `~/.config/herdr-app`)
-and binds `cmd-shift-a` and `cmd-alt-a` (`ctrl-shift-a`, `ctrl-alt-a` on Linux) if those
+and binds `ctrl-shift-.`, `cmd-shift-a` and `cmd-alt-a` (`ctrl-shift-a`, `ctrl-alt-a` on Linux) if those
 keys are free. keys.json is backed up first, and a key you already use is never replaced.
 Options go after `sh -s --`:
 
 | Option | |
 |---|---|
 | `--key <key>` | key for replies, e.g. `--key cmd-alt-r` |
+| `--quick-key <key>` | key for the quick annotation overlay |
 | `--files-key <key>` | key for files |
 | `--no-key` | leave keys.json alone |
 | `--no-pi` | don't install the Pi extension (see below) |

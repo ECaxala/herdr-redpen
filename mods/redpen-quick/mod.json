@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Redpen: quick annotation",
+  "version": "0.4.0",
+  "homepage": "https://github.com/ECaxala/herdr-redpen",
+  "overlay": { "kind": "dialog", "width": 520, "height": 370 },
+  "palette": [{ "title": "Redpen: quick annotation", "command": "mod.open", "args": { "name": "redpen-quick" } }]
+}

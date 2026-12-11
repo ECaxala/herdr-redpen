@@ -15,6 +15,8 @@ test("the most specific scope wins and sequences wait for their next key", () =>
   assert.deepEqual(feed(map, ["list", "global"], "", "j"), { action: "down" });
   assert.deepEqual(feed(map, ["list", "global"], "", "g"), { pending: "g" });
   assert.deepEqual(feed(map, ["list", "global"], "g", "g"), { action: "top" });
+  assert.deepEqual(feed(map, ["list", "global"], "", "/"), { action: "filter" });
+  assert.deepEqual(feed(map, ["doc", "global"], "", "/"), { action: "search" });
   // A dead sequence starts over with the new key.
   assert.deepEqual(feed(map, ["list", "global"], "g", "j"), { action: "down" });
 });

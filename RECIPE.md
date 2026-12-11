@@ -89,6 +89,14 @@ set again when they drift.
   remember that tab, ask the space's Redpen tab for the mode, select it (or create it at
   the end) and give it the keyboard. Pressed in the Redpen tab showing that mode: back to the
   remembered tab; showing the other mode: switch. `q` also goes back.
+- `ctrl-shift-.` runs `redpen-quick`: in an agent's pane it closes itself, then opens the
+  `redpen` mod as a window (`kind: "window"`, `key: "redpen-quick"`, 78 % × 88 % of the window,
+  centred) with props `{ space, terminal, quick: true }`. That copy has a session of its own
+  (not the space's tab) and draws only the Review pane: first the agent's replies (`j`/`k`,
+  arrows, `g`/`G`, `enter`, `r`), then the reply with the document keys, inline notes and the
+  header's Copy/Send; Send goes to that agent and closes the window. `esc` goes back to the
+  replies, `esc` again closes it. A window, not a dialog: Herdr closes dialogs on `esc` before
+  the mod sees it.
 - Replies mode: the agent of the pane the key was pressed in is chosen (else the first),
   its newest reply opens, the document has the keys. Moving in [1] or [2] opens what the
   cursor is on. Replies are kept for 15 s; when the open agent stops working they're read
@@ -121,6 +129,7 @@ set again when they drift.
 
 - `mods/redpen/` (view, `focusable: true`, two palette entries), `mods/redpen-messages/` and
   `mods/redpen-files/` (2×2 frameless window launchers that link `launch.js`),
+  `mods/redpen-quick/` (the quick annotation launcher; opens `redpen` with `quick: true`),
   `mods/redpen-card/` (the overall note popup, links `ui.js`). The installer copies with links
   followed.
 - `main.js` state and keys; `messages.js` [1]/[2] of replies; `files.js` tree, finder,
@@ -183,7 +192,9 @@ set again when they drift.
 
 ## Done when
 
-- `cargo test`, `node --test test/*.test.mjs` and `herdr-app check` on all four mods pass.
+- `cargo test`, `node --test test/*.test.mjs` and `herdr-app check` on all five mods pass.
+- `ctrl-shift-.` in a Claude Code pane opens the quick window with its replies; `j`, `enter`
+  shows one with the cursor bar; `a` marks a block; `c` opens the inline editor; `esc` `esc` closes.
 - `cmd-shift-a` in a Claude Code pane opens the Redpen tab with that agent's newest reply;
   moving in [2] opens older replies; `r` reads again.
 - Selecting text opens the editor below its line or block. Shift+Enter adds a line and

@@ -47,4 +47,7 @@ picture also needs `tokyo-night`, `catppuccin-mocha`, `catppuccin-latte`, `rose-
   Claude's revision at the end of the gif are real.
 - The tiles in `3-compose.sh` crop fixed regions of a 2000-wide copy of each shot, laid out for a
   300-point sidebar. If the layout changes, look at `$DEMO/raw` and move the crops.
+- `2-capture.sh` also shoots the quick annotation window (`raw/quick.png`). `assets/quick.jpg` is
+  that shot at 1400 wide; `site/img/m-quick.webp` crops the window's top left (`1080x768+177+62` of the
+  1600x1000 shot) to 1440x1024. Make both with `magick` after a capture.
 - The key card (`redpen.help`) cuts off its last column at 1600 points, so it isn't pictured.

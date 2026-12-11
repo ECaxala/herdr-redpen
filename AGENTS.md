@@ -3,7 +3,7 @@
 A Herdr desktop mod with a Rust engine. `RECIPE.md` is the full brief; `README.md` is for people.
 
 - `mods/redpen/` the view (JavaScript, Herdr's mod API), `mods/redpen-messages/`,
-  `mods/redpen-files/` the key launchers, `mods/redpen-card/` the note popup. Shared files
+  `mods/redpen-files/`, `mods/redpen-quick/` the key launchers (quick: the Review pane alone in a window), `mods/redpen-card/` the note popup. Shared files
   are links into `mods/redpen/`; the installer and the release copy them with links followed.
 - `src/` the `redpen` engine: `redpen json <op>` (see `src/json.rs` for every op).
 - `pi/redpen-pi.ts` the optional Pi extension.

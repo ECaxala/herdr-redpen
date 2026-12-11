@@ -68,7 +68,7 @@
 <!-- ───────────────────────── HERO ───────────────────────── -->
 <section class="hero">
   <a class="pill reveal" href="https://github.com/ECaxala/herdr-redpen/blob/main/CHANGELOG.md">
-    <span class="pill-dot"></span> <span id="version">v0.4.0</span> · Quick annotations and live search <span class="pill-arrow">→</span>
+    <span class="pill-dot"></span> <span id="version">v0.4.1</span> · Quick annotations and live search <span class="pill-arrow">→</span>
   </a>
   <h1 class="reveal">
     Mark up what your <span class="scribble">agents wrote.<svg viewBox="0 0 420 40" preserveAspectRatio="none" aria-hidden="true"><path d="M6 28 C 70 12, 160 34, 230 20 S 360 10, 414 22"/></svg></span><br>
@@ -313,6 +313,10 @@ Use Redis with a 5-minute TTL instead of a new table.
       <div class="shot"><img loading="lazy" src="img/m-source.webp" width="1440" height="1024" alt="A Markdown plan in source view with notes"></div>
     </article>
     <article class="card wide full reveal">
+      <div class="card-text"><span class="tag y"><svg><use href="#i-keys"/></svg>Quick</span><h3>A quick note, right over your agent</h3><p>In an agent's pane, press <span class="kbd">⌃⇧.</span>: Redpen's document opens over it, nothing else. <span class="kbd">j</span> <span class="kbd">k</span> pick a reply, <span class="kbd">enter</span> opens it, then <span class="kbd">c</span>, <span class="kbd">a</span> or <span class="kbd">d</span> inline, as in the tab. Send, and you're back in the terminal.</p></div>
+      <div class="shot"><img loading="lazy" src="img/m-quick.webp" width="1440" height="1024" alt="The quick annotation window over Claude Code: a reply with the cursor bar, a looks-good mark and an inline comment"></div>
+    </article>
+    <article class="card wide full reveal">
       <div class="card-text"><span class="tag r"><svg><use href="#i-send"/></svg>Send</span><h3>Send to any agent</h3><p>Pick any agent in the space with <span class="kbd">t</span>. <span class="kbd">S</span> types the feedback in as its next message. If it's busy or waiting at a question, Redpen asks first. <span class="kbd">Y</span> copies instead.</p></div>
       <div class="shot"><img loading="lazy" src="img/m-picker.webp" width="1440" height="1024" alt="Choosing the agent to send the notes to"></div>
     </article>
@@ -372,7 +376,8 @@ Use Redis with a 5-minute TTL instead of a new table.
         <dt><span class="kbd">S</span> <span class="kbd">A</span></dt><dd>send · send all again</dd>
         <dt><span class="kbd">Y</span></dt><dd>copy feedback</dd>
         <dt><span class="kbd">O</span> <span class="kbd">R</span></dt><dd>overall note · new round</dd>
-        <dt><span class="kbd">⌘P</span></dt><dd>find a file</dd>
+        <dt><span class="kbd">f</span></dt><dd>find a file</dd>
+        <dt><span class="kbd">⌃⇧.</span></dt><dd>quick annotation</dd>
       </dl>
     </div>
     <div class="keys-card reveal">
@@ -453,7 +458,7 @@ Use Redis with a 5-minute TTL instead of a new table.
       <h2>Thirty seconds.<br><span class="dim">Then press <span class="kbd big">⌘⇧A</span>.</span></h2>
       <p class="sub">Requires the <a href="https://herdr.dev">Herdr</a> desktop app on macOS or Linux. The installer downloads the release for your machine, copies the mods into your Herdr home and binds the keys if they're free. Your keys.json is backed up first; a key you already use is never replaced.</p>
       <div class="opts">
-        <code>--key &lt;key&gt;</code><code>--files-key &lt;key&gt;</code><code>--no-key</code><code>--no-pi</code><code>--quick-key &lt;key&gt;</code><code>--ref v0.4.0</code><code>--uninstall</code>
+        <code>--key &lt;key&gt;</code><code>--files-key &lt;key&gt;</code><code>--no-key</code><code>--quick-key &lt;key&gt;</code><code>--no-pi</code><code>--ref v0.4.1</code><code>--uninstall</code>
       </div>
     </div>
     <div class="install-box">
@@ -472,10 +477,11 @@ Use Redis with a 5-minute TTL instead of a new table.
       <div class="ipanel" data-panel="shell">
         <div class="term big">
           <div class="term-line"><span class="t-prompt">$</span> curl -fsSL https://raw.githubusercontent.com/<wbr>ECaxala/herdr-redpen/main/install.sh | sh</div>
-          <div class="term-line dim">==> redpen v0.4.0 (aarch64-apple-darwin)</div>
+          <div class="term-line dim">==> redpen v0.4.1 (aarch64-apple-darwin)</div>
           <div class="term-line dim">==> mods/redpen, redpen-messages, redpen-files, redpen-card, redpen-quick</div>
           <div class="term-line"><span class="g">✓</span> cmd-shift-a opens redpen-messages</div>
           <div class="term-line"><span class="g">✓</span> cmd-alt-a opens redpen-files</div>
+          <div class="term-line"><span class="g">✓</span> ctrl-shift-. opens redpen-quick</div>
         </div>
         <button class="btn btn-ghost btn-sm copy-btn" data-copy="curl -fsSL https://raw.githubusercontent.com/ECaxala/herdr-redpen/main/install.sh | sh"><svg><use href="#i-copy"/></svg>Copy command</button>
       </div>

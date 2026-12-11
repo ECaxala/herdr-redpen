@@ -16,7 +16,7 @@
 // The engine (`bin/redpen`) reads, keeps notes and sends.
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle, VirtualListScrollHandle, InputState, Input, TextareaState } from "gpui-base";
-import { agents, checking, focused, nextCommand, notify, openOverlay, panes, props, run, settings, setShared, shared, spaces, theme, watchFolder } from "herdr";
+import { agents, checking, closeOverlay, focused, nextCommand, notify, openOverlay, panes, props, run, settings, setShared, shared, spaces, theme, watchFolder } from "herdr";
 import { engine, errorText } from "./engine.js";
 import { ACTIONS, capOf, feed, keymap, keyOf } from "./keymap.js";
 import { filesFeedback, KINDS, replyFeedback } from "./feedback.js";
@@ -82,16 +82,22 @@ const isCx = (a) => !!a && typeof a === "object" && !a.__redpen && typeof a.noti
 
 /** One Session per space, shared by its Redpen panes. */
 const sessions = new Map();
-function sessionFor(space) {
+function sessionFor(space, quick = null) {
+  // Quick mode: a session of its own per overlay copy, apart from the space's tab.
+  if (quick) return new Session(space, quick);
   let s = sessions.get(space);
   if (!s) sessions.set(space, (s = new Session(space)));
   return s;
 }
 
 class Session {
-  constructor(space) {
+  constructor(space, quick = null) {
     this.space = space;
-    this.mode = shared(MODES)?.[this.space] ?? "messages";
+    // Quick mode: one agent's replies in an overlay, no list or notes panes.
+    this.quick = quick;
+    this.quickStage = "pick";
+    this.quickCursor = 0;
+    this.mode = quick ? "messages" : shared(MODES)?.[this.space] ?? "messages";
     this._focus = 3;
     this.listFocus = 1;
     this.views = new Set();
@@ -200,6 +206,7 @@ class Session {
 
   /** Herdr's focus onto a part's pane (its copy then takes the keyboard). */
   movePane(part) {
+    if (this.quick) return;
     const pane = paneOf(this.space, part);
     if (pane && focused()?.pane !== pane) run("pane.focus", { pane });
   }
@@ -241,7 +248,7 @@ class Session {
   // ---- requests from the launchers and answers from the note card ----
 
   async inbox(cx) {
-    const req = shared(REQUEST);
+    const req = this.quick ? null : shared(REQUEST);
     if (req && req.space === this.space && req.at > this.seenRequest) {
       this.seenRequest = req.at;
       this.started = true;
@@ -255,7 +262,10 @@ class Session {
     }
     if (!this.started) {
       this.started = true;
-      if (this.mode === "files") await openFolder(this, startFolder(this, null), cx);
+      if (this.quick) {
+        this.chooseAgent(this.quick.terminal, cx, { openNewest: false });
+      }
+      else if (this.mode === "files") await openFolder(this, startFolder(this, null), cx);
       else {
         const list = spaceAgents(this.space);
         if (list.length && !this.agent) this.chooseAgent(list[0].address, cx);
@@ -873,6 +883,7 @@ class Session {
   recipients() { return [...spaceAgents(this.space), null]; }
 
   recipient() {
+    if (this.quick) return this.quick.terminal;
     const chosen = shared(RECIPIENTS)?.[this.space]?.[this.mode];
     const list = spaceAgents(this.space);
     if (chosen === "copy") return null;
@@ -922,6 +933,7 @@ class Session {
 
   /** After a send: a reply's draft is done; file notes are marked sent. */
   delivered(mode, notes, cx) {
+    if (this.quick) closeOverlay(this.quick.overlay);
     if (mode === "messages") {
       const key = this.docs.messages?.key;
       if (key) engine("draft-drop", ["--key", key]).catch(() => {});
@@ -976,7 +988,9 @@ class Session {
     if (c.startsWith("key:")) {
       const key = c.slice(4);
       const one = [...key].length === 1;
-      return this.onKey({ key, keystroke: key, key_char: one ? key : undefined, modifiers: {} }, cx);
+      const e = { key, keystroke: key, key_char: one ? key : undefined, modifiers: {} };
+      if (this.quick && this.quickStage === "pick") return this.quickPickKey(e, cx);
+      return this.onKey(e, cx);
     }
     if (ACTIONS[c]) return this.act(c, cx);
   }
@@ -987,7 +1001,7 @@ class Session {
     return this.configProblems.length ? `${this.configPath}: ${this.configProblems.join("; ")}` : `Change keys in ${this.configPath} under [keys].`;
   }
 
-  sections() { return this.mode === "messages" ? [1, 2, 3, 4] : [1, 3, 4]; }
+  sections() { if (this.quick) return [3]; return this.mode === "messages" ? [1, 2, 3, 4] : [1, 3, 4]; }
 
   scopes() {
     if (this.visual) return ["visual", "doc", "global"];
@@ -1034,6 +1048,9 @@ class Session {
     if (key === "escape" && !this.visual) {
       if (this.pending || this.match || this.confirm || this.roundConfirm || this.clearConfirm) {
         this.pending = ""; this.match = null; this.confirm = false; this.roundConfirm = false; this.clearConfirm = false;
+        cx.notify(); cx.stop_propagation?.();
+      } else if (this.quick) {
+        this.quickStage = "pick";
         cx.notify(); cx.stop_propagation?.();
       }
       return;
@@ -1318,6 +1335,62 @@ class Session {
   // ---- drawing ----
 
   /** One pane: `view.part` says which. */
+  /** Quick mode, choosing a reply: j/k or arrows, g/G, enter opens it, esc closes. */
+  quickPickKey(e, cx) {
+    const key = keyOf(e);
+    const list = this.replies.get(this.agent)?.found?.replies ?? [];
+    const last = Math.max(0, list.length - 1);
+    if (key === "j" || key === "down") this.quickCursor = Math.min(last, this.quickCursor + 1);
+    else if (key === "k" || key === "up") this.quickCursor = Math.max(0, this.quickCursor - 1);
+    else if (key === "g") this.quickCursor = 0;
+    else if (key === "G") this.quickCursor = last;
+    else if (key === "enter" || key === "l" || key === "right") this.quickOpen(this.quickCursor, cx);
+    else if (key === "escape" || key === "q") closeOverlay(this.quick.overlay);
+    else if (key === "r") { loadReplies(this, this.agent, cx, { force: true }); }
+    else return;
+    this.viewOf("doc")?.quickScroll?.scroll_to_item(this.quickCursor);
+    cx.stop_propagation?.();
+    cx.notify();
+  }
+
+  quickOpen(i, cx) {
+    const found = this.replies.get(this.agent)?.found;
+    const reply = found?.replies?.[i];
+    if (!reply) return;
+    this.quickCursor = i;
+    const doc = this.docs.messages;
+    if (doc?.address !== this.agent || doc.reply.id !== reply.id) this.openReply(this.agent, found, reply, cx);
+    this.quickStage = "doc";
+    this._focus = 3;
+    this.handle.focus();
+  }
+
+  /** Quick mode: the Review pane alone, over the agent's pane. */
+  renderQuick(view, root, t) {
+    const a = spaceAgents(this.space).find((x) => x.address === this.agent);
+    if (this.quickStage === "doc") {
+      return root
+        .child(this.header(t))
+        .child(block("q3", t, { title: `${agentName(a)} · ${this.docTitle()}`, active: true, extra: this.docExtra(t), body: this.docBody(t) }))
+        .when(this.searching, (e) => e.child(h_flex().h(30).mx(6).mb(6).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.accent)
+          .child(div().text_size(12).text_color(t.dim).child("/"))
+          .child(Input.new(this.search).flex_1().text_size(12.5))
+          .when(!!this.search.value().trim(), (bar) => bar.child(div().text_size(11).text_color(t.muted).child(`${this.searchResults().hits.length} matches`)))))
+        .child(this.footer(t, "doc"))
+        .when(this.help, (e) => e.child(keyCard(this, t)));
+    }
+    const chip = (k, label) => h_flex().gap(4).items_center().child(keyCap(k, t)).child(div().text_size(11).text_color(t.dim).child(label));
+    return root
+      .child(h_flex().h(40).px(10).gap(6).items_center().flex_none().border_b_1().border_color(t.border).bg(t.chrome)
+        .child(div().text_color(t.ansi1).child(icon("pen-line", 15)))
+        .child(div().text_size(13.5).font_semibold().child("Redpen"))
+        .child(div().text_size(12).text_color(t.muted).child(agentName(a))))
+      .child(block("q2", t, { title: "Replies", active: true, body: repliesBody(this, t, {
+        active: true, cursor: this.quickCursor, scroll: view.quickScroll, onPick: (i, cx) => this.quickOpen(i, cx) }) }))
+      .child(h_flex().min_h(28).px(10).py(4).gap(12).items_center().flex_none().border_t_1().border_color(t.border).bg(t.chrome)
+        .child(chip("↑ k ↓ j", "choose")).child(chip("enter", "annotate")).child(chip("r", "reload")).child(chip("esc", "close")));
+  }
+
   renderPart(view) {
     const t = theme();
     const focusOn = (n) => (cx) => { if (this.focus !== n) { this.focus = n; this.visual = null; } cx.notify(); };
@@ -1327,6 +1400,7 @@ class Session {
       .on_key_up((e, cx) => this.keyUp(view, e, cx))
       .on_mouse_down("left", (_e, cx) => { this.paneFocused(view.part); if (!this.cardOpen && !this.composer && !this.searching && !this.finding) view.handle.focus(); cx.notify(); })
       .on_size_change((size, cx) => view.resized(size, cx));
+    if (this.quick) return this.renderQuick(view, root, t);
     if (view.part === "list") {
       const list = root.child(this.modeBar(t));
       if (this.mode === "messages") {
@@ -1358,6 +1432,7 @@ class Session {
 
   /** A key in a pane: its section first, if the keys were elsewhere. */
   key(view, e, cx) {
+    if (this.quick && this.quickStage === "pick" && !this.help) return this.quickPickKey(e, cx);
     this.paneFocused(view.part);
     if (view.part === "doc" && this.composer) return this.onKey(e, cx);
     if (!this.help && !this.picking && !this.finding && !this.searching && !this.pending && this.map.tables.global?.get(keyOf(e)) === "help") {
@@ -1541,9 +1616,11 @@ export default class RedpenPane extends View {
     const p = props() ?? {};
     this.space = p.space ?? focused()?.space;
     // A Redpen tab from before the split (props without a part): its pane is the list.
-    this.part = PARTS.includes(p.part) ? p.part : "list";
+    this.quick = !!p.quick;
+    this.part = this.quick ? "doc" : PARTS.includes(p.part) ? p.part : "list";
     this.handle = cx.focus_handle();
-    this.s = sessionFor(this.space);
+    this.s = sessionFor(this.space, this.quick ? { terminal: p.terminal, overlay: p.overlay } : null);
+    this.quickScroll = ScrollHandle.new();
     const s = this.s;
     this.docScroll = ScrollHandle.new();
     this.codeScroll = VirtualListScrollHandle.new();
@@ -1566,7 +1643,7 @@ export default class RedpenPane extends View {
     this.s.attach(this);
     if (checking()) return;
     this.s.start(cx);
-    cx.timer.every(250, (cx) => { this.watchShown(); this.fitWidth(); this.keepPanes(cx); });
+    if (!this.quick) cx.timer.every(250, (cx) => { this.watchShown(); this.fitWidth(); this.keepPanes(cx); });
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
@@ -1574,14 +1651,16 @@ export default class RedpenPane extends View {
         cx.notify();
       }
     });
-    if (!PARTS.includes(p.part)) {
+    if (!this.quick && !PARTS.includes(p.part)) {
       cx.spawn(async (cx) => {
         const space = spaces().find((x) => x.id === this.space);
         const tab = space && redpenTab(space);
         if (tab) { try { await ensurePanes(this.space, tab, cx); } catch (e) { this.s.say(errorText(e), "error", cx); } }
       });
     }
-    this.s.kick();
+    // Quick mode starts at once: it has no launcher request to wait for.
+    if (this.quick) cx.spawn(async (cx) => this.s.inbox(cx));
+    else this.s.kick();
   }
 
   close() {
@@ -1589,10 +1668,11 @@ export default class RedpenPane extends View {
     this.s.detach(this);
   }
 
-  pane() { return paneOf(this.space, this.part); }
+  pane() { return this.quick ? null : paneOf(this.space, this.part); }
 
   /** Is this copy's pane the focused one? On becoming so, take the keyboard. */
   watchShown() {
+    if (this.quick) { if (!this.shown) { this.shown = true; this.refocus(); } return; }
     const f = focused();
     const mine = this.pane();
     const shown = !!f?.pane && f.space === this.space && (mine ? f.pane === mine : this.handle.is_focused());
@@ -1627,6 +1707,7 @@ export default class RedpenPane extends View {
 
   /** Herdr's focused pane is this copy's (or, before its id is known, a Redpen pane of this space). */
   ownsFocus() {
+    if (this.quick) return true;
     const f = focused();
     if (!f?.pane || f.space !== this.space) return false;
     const mine = this.pane();
@@ -1687,7 +1768,7 @@ export default class RedpenPane extends View {
     const s = this.s;
     const req = shared(REQUEST);
     const card = shared(CARD);
-    if ((req && req.space === s.space && req.at > s.seenRequest) || (card && card.space === s.space && card.at > s.seenCard) || !s.started) s.kick();
+    if ((req && req.space === s.space && req.at > s.seenRequest) || (card && card.space === s.space && card.at > s.seenCard) || (!s.started && !s.quick)) s.kick();
     this.watchShown();
     if (s.commandOwner() === this) s.noticeAgents();
     return s.renderPart(this);

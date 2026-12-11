@@ -23,6 +23,16 @@ k t;  shot picker;  k escape
 k j j j j j j v w w w w w w w; shot select
 k c;  shot composer; k escape; k escape
 
+say "quick annotation (over Claude's pane)"
+app tab.select --index 1; sleep 1
+app pane.focus --terminal "$CLAUDE"; sleep 0.5
+app mod.open --name redpen-quick; sleep 3
+k j; shot quick-pick
+k enter; sleep 1.5; k k k k k k k k k k k k; k j j j j a j j c; sleep 1
+shot quick 1.5
+k escape; k escape; k escape; sleep 0.5
+app mod.open --name redpen-messages; sleep 2
+
 say "hero (with an agent at work in a worktree)"
 top
 if [ -n "$WORKTREE_PI" ]; then

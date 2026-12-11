@@ -55,7 +55,9 @@ of retyping quotes into the prompt, open Redpen: select the passages, mark them,
 
 ## What it does
 
-**Quick annotation** (`ctrl-shift-.`): from an agent pane, pick one of its five latest replies, write a note and send it back without opening a tab. Escape dismisses the overlay and discards its temporary notes.
+**Quick annotation** (`ctrl-shift-.`): for a short note without leaving your agent. In an agent's pane, Redpen's Review pane opens over the window, without the list or the notes pane. `j`/`k` (or the arrows) choose one of the agent's replies and `enter` opens it. Then it works like the tab: the cursor on the left, `c` comment, `a` looks good, `d` delete, `v`/`V` select, `/` search, the notes inline under their passage. Send goes to that agent and closes it. `esc` goes back to the replies, `esc` again closes it.
+
+![Quick annotation: the Review pane over Claude Code's pane, a looks-good mark and a comment being written under a line](assets/quick.jpg)
 
 For a full review, Redpen opens a tab of its own, one per space, with two modes:
 
@@ -124,6 +126,7 @@ buttons) and in its bottom row; let go and they hide again.
 
 | Where | Keys |
 |---|---|
+| quick annotation | `ctrl-shift-.` open · `j`/`k` choose a reply · `enter` open it · `r` reload · then the document keys · `esc` back · `esc` close |
 | anywhere | `3` document · `4` notes · `t` choose the agent · `S` send · `A` send all again · `Y` copy · `O` overall note · `R` new round · `r` reload · `f` find a file · hold `?` keys · `q` back to your tab |
 | lists | `m` replies/files · `Tab` agents/replies (left pane) · `j`/`k` · `gg`/`G` · `ctrl-d`/`ctrl-u` · `enter` open · `h`/`l` close/open folder · `/` find a file · `.` hidden files |
 | document | `j`/`k` block or line · `{`/`}` heading or paragraph · `/` highlights matches as you type; Enter jumps to a match, `n`/`N` moves forward/back · `c` comment · `a` looks good · `d` delete · `F` file note · `o` rendered/source · `v` select · `V` select lines |

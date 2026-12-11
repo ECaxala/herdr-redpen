@@ -19,7 +19,8 @@ export function spaceAgents(space) {
 /** Loads an agent's replies unless fresh ones are cached; resolves with the entry. */
 export async function loadReplies(v, address, cx, { force = false } = {}) {
   const have = v.replies.get(address);
-  if (have && !force && (have.loading || Date.now() - have.at < FRESH_MS)) return have;
+  // A load still marked loading after 10 s was cancelled (its pane went away): start over.
+  if (have && !force && ((have.loading && Date.now() - have.at < 10000) || (!have.loading && Date.now() - have.at < FRESH_MS))) return have;
   const entry = { loading: true, at: Date.now(), found: have?.found ?? null, error: null };
   v.replies.set(address, entry);
   cx.notify();
@@ -58,23 +59,25 @@ export function agentsBody(v, t) {
     })));
 }
 
-export function repliesBody(v, t) {
+/** The chosen agent's replies; quick mode passes its own cursor, scroll and pick. */
+export function repliesBody(v, t, quick = null) {
   if (!v.agent) return div().p(10).text_size(12).text_color(t.dim).child("Choose an agent.");
   const entry = v.replies.get(v.agent);
   if (!entry || (entry.loading && !entry.found)) return div().p(10).text_size(12).text_color(t.dim).child("Reading its replies…");
   if (entry.error && !entry.found) return div().p(10).text_size(12).text_color(t.blocked).child(entry.error);
   const found = entry.found;
   const note = provenance(found);
-  return v_flex().id("replies-scroll").size_full().overflow_y_scrollbar().p(4).gap(1)
+  const list = v_flex().id("replies-scroll").size_full().overflow_y_scrollbar().p(4).gap(1);
+  return (quick?.scroll ? list.track_scroll(quick.scroll) : list)
     .when(!!note, (e) => e.child(div().px(8).py(4).text_size(11).text_color(t.muted).child(note)))
     .when(!found.replies.length, (e) => e.child(div().p(8).text_size(12).text_color(t.dim).child("No replies yet.")))
     .children(found.replies.map((r, i) => {
       const firstLine = r.markdown.replace(/^[#>*\-\s`]+/gm, "").split("\n").find((l) => l.trim()) ?? "";
       const count = v.draftCounts.get(v.draftKey(v.agent, found, r)) ?? 0;
       return row(`reply-${i}`, t, {
-        selected: v.doc?.reply?.id === r.id && v.doc?.address === v.agent,
-        cursor: v.focus === 2 && v.listCursor[2] === i,
-        onClick: (cx) => { v.listCursor[2] = i; v.openReply(v.agent, found, r, cx); },
+        selected: !quick && v.doc?.reply?.id === r.id && v.doc?.address === v.agent,
+        cursor: quick ? quick.cursor === i : v.focus === 2 && v.listCursor[2] === i,
+        onClick: (cx) => { if (quick) return quick.onPick(i, cx); v.listCursor[2] = i; v.openReply(v.agent, found, r, cx); },
         children: [v_flex().flex_1().min_w(0).gap(1)
           .child(h_flex().gap(6)
             .child(div().flex_none().text_size(11).text_color(t.dim).child(clock(r.at) || (r.id === "screen" ? "now" : "")))

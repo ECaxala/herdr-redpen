@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+- Quick annotation is now Redpen's own Review pane in a large overlay, run by keyboard: choose a reply with `j`/`k`,
+  `enter` opens it, then the cursor, inline comments, looks good, delete, selection and search work as in the tab.
+  `esc` goes back to the replies, `esc` again closes it. Sending goes to the agent it was opened from.
+  Opening it again replaces the open one instead of stacking windows.
+- README, recipe and website show quick annotation (new picture, key, installer option).
+
 ## 0.4.0
 
 - Document search highlights all matches as you type, in Markdown and source, with a live count.

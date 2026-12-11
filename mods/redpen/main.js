@@ -1577,15 +1577,35 @@ export default class RedpenPane extends View {
   }
 
   takeKeyboard(cx) {
-    if (this.part === "doc" && this.s.composer) { this.s.composer.text.focus(); return; }
-    try { this.handle.focus(); } catch { /* not drawn yet */ }
+    // Only the newest attempt (across the space's panes) keeps trying, and only
+    // while Herdr still has this pane focused: a retry after the person moved on
+    // (pane.go away within a second) would pull the keyboard into Redpen while
+    // Herdr shows the other pane focused, leaving no pane with the keyboard.
+    const gen = (this.s.keyGen = (this.s.keyGen ?? 0) + 1);
+    const busy = () => this.s.cardOpen || this.s.searching || this.s.finding;
+    const grab = () => {
+      if (this.part === "doc" && this.s.composer) { this.s.composer.text.focus(); return true; }
+      if (this.handle.is_focused()) return true;
+      try { this.handle.focus(); } catch { /* not drawn yet */ }
+      return false;
+    };
+    if (this.ownsFocus() && grab()) return;
     cx.spawn(async (cx) => {
       for (let i = 0; i < 8; i++) {
         await cx.sleep(120);
-        if (this.handle.is_focused() || this.s.cardOpen || this.s.composer || this.s.searching || this.s.finding) break;
-        try { this.handle.focus(); } catch { /* not drawn yet */ }
+        if (gen !== this.s.keyGen || busy()) break;
+        if (this.ownsFocus() && grab()) break;
       }
     });
+  }
+
+  /** Herdr's focused pane is this copy's (or, before its id is known, a Redpen pane of this space). */
+  ownsFocus() {
+    const f = focused();
+    if (!f?.pane || f.space !== this.space) return false;
+    const mine = this.pane();
+    if (mine) return f.pane === mine;
+    return panes().some((p) => p.pane === f.pane && p.mod === "redpen");
   }
 
   command(c, cx) {

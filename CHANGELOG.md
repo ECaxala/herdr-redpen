@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Added the Redpen wordmark to the README and website: pink brackets, the original pen icon, and light and dark SVG variants.
+- Switching panes quickly (`pane.go`) away from Redpen and back no longer leaves no pane with the keyboard:
+  Redpen only takes the keyboard while Herdr has its pane focused, and an older attempt stops retrying.
 
 ## 0.3.5
 

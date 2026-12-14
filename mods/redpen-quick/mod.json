@@ -1,7 +1,7 @@
 {
   "place": "none",
   "title": "Redpen: quick annotation",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "homepage": "https://github.com/ECaxala/herdr-redpen",
   "overlay": {
     "kind": "window",

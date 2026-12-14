@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Windows with WSL: Redpen runs when Herdr's terminals are in a WSL distro. The mod reaches the Linux engine
   through the Windows app home's path in the distro, and the installer, run in WSL, finds that home

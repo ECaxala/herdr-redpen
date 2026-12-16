@@ -84,6 +84,28 @@ magick "$T/th1.png" "$T/th2.png" "$T/th3.png" +append "$T/row1.png"
 magick "$T/th4.png" "$T/th5.png" "$T/th6.png" +append "$T/row2.png"
 magick "$T/row1.png" "$T/row2.png" -append -resize 2000x -quality 90 "$OUT/themes.jpg"
 
-"$SHOTS/compose-gifs.sh"
+# The website (site/img): whole windows, 1440x1024 crops of the raw shots (3200x2000) and the
+# social preview, whose window sits 1000 wide at +100+250 under the headline.
+say "website pictures"
+SITE="$REPO/site/img"
+magick "$RAW/hero.png" -resize 2400x1500 -quality 85 "$SITE/hero.webp"
+magick "$RAW/code.png" -resize 2400x1500 -quality 85 "$SITE/files.webp"
+magick "$RAW/finder.png" -resize 2000x1250 -quality 85 "$SITE/finder.webp"
+magick "$RAW/code.png" -resize 2000x1250 -quality 85 "$SITE/themes/$THEME.webp"
+for t in tokyo-night catppuccin-mocha catppuccin-latte rose-pine-dawn tokyo-night-day; do
+  magick "$RAW/theme-$t.png" -resize 2000x1250 -quality 85 "$SITE/themes/$t.webp"
+done
+for c in replies:replies:1084:304 code:code:1064:240 select:select:1084:240 composer:composer:1084:832 \
+         picker:picker:1084:160 source:source:1064:240; do
+  IFS=: read -r name raw x y <<<"$c"
+  magick "$RAW/$raw.png" -crop "1440x1024+$x+$y" +repage -quality 85 "$SITE/m-$name.webp"
+done
+magick "$RAW/quick.png" -resize 1600x1000 -crop 1080x768+177+62 +repage -resize 1440x1024 -quality 85 "$SITE/m-quick.webp"
+magick "$RAW/quick.png" -resize 1400x -quality 88 "$OUT/quick.jpg"
+magick "$RAW/hero.png" -resize 1000x "$T/og-window.png"
+magick "$SITE/og.jpg" "$T/og-window.png" -geometry +100+250 -composite -quality 90 "$SITE/og.jpg"
+
+if [ -d "$RAW/gif" ] && [ -d "$RAW/mouse" ]; then "$SHOTS/compose-gifs.sh"
+else echo "  no GIF frames in $RAW: the GIFs stay as they are (FROM=gifs 2-capture.sh records them)"; fi
 
 ls -la "$OUT" "$REPO/preview.png"

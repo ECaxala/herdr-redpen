@@ -24,28 +24,36 @@ say() { printf '\033[1;35m==>\033[0m %s\n' "$*"; }
 app() { herdr-app do "$@" >/dev/null; }
 
 # Press keys in the shown Redpen tab, like the keyboard would: `k j j a`.
-k() { for x in "$@"; do herdr-app do "redpen.key:$x" >/dev/null; sleep 0.15; done; }
+# A key with no Redpen to take it (an extra escape after a window closed) is skipped, not fatal.
+k() { for x in "$@"; do herdr-app do "redpen.key:$x" >/dev/null 2>&1 || echo "  (no Redpen for key $x)"; sleep 0.15; done; }
 
 # A Redpen action by name: `act find_file`, `act help`.
 act() { herdr-app do "redpen.$1" >/dev/null; }
 
 # A window that isn't visible (another macOS Space, covered) stops drawing, and `herdr-app shot`
-# returns its last frame. Maximizing and restoring forces fresh frames.
+# returns its last frame. Maximizing and restoring forces fresh frames. Slow (about 4 s), so
+# `shot` only does it when a frame comes back unchanged.
 wake() {
   app window.maximize; sleep 1.2
   herdr-app shot "$DEMO/.wake.png" >/dev/null 2>&1 || true
   app window.maximize; sleep 2
 }
 
-# shot <name> [settle seconds]: a fresh frame of the window to $RAW/<name>.png
+LAST_SHOT=""
+# shot <name> [settle seconds]: a fresh frame of the window to $RAW/<name>.png. The window is
+# frontmost (prepare_input), so a plain shot is fresh; a frame identical to the last one is
+# taken for stale and shot again after waking the window.
 shot() {
-  sleep "${2:-1}"
+  sleep "${2:-0.6}"
   mkdir -p "$RAW"; rm -f "$RAW/$1.png"
-  for _ in 1 2 3; do
-    wake
+  local sum=""
+  for try in 1 2 3; do
     herdr-app shot "$RAW/$1.png" >"$DEMO/.shot.log" 2>&1 || true
-    sleep 1
-    if [ -s "$RAW/$1.png" ]; then echo "  shot $1"; return 0; fi
+    if [ -s "$RAW/$1.png" ]; then
+      sum=$(md5 -q "$RAW/$1.png")
+      if [ "$sum" != "$LAST_SHOT" ] || [ "$try" = 3 ]; then LAST_SHOT=$sum; echo "  shot $1"; return 0; fi
+    fi
+    wake
   done
   echo "  FAILED $1: $(cat "$DEMO/.shot.log")" >&2; return 1
 }

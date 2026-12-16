@@ -67,6 +67,9 @@ function blockView(v, t, b, i, notes) {
     let view = TextView.markdown(`b-${v.docKey}-${i}`, b.md).selectable(true)
       .on_selection_change((s, cx) => v.selected(i, s, cx));
     for (const n of notes) if (n.start != null) view = view.highlight_range(n.start, n.end, noteColor(n.kind, t));
+    // The table cursor: the row or cell j/k and h/l are on.
+    const here = cursor ? v.tableRange(i) : null;
+    if (here) view = view.highlight_range(here.start, here.end, alpha(t.accent, "40"));
     const vis = v.visual?.block === i ? v.visual : null;
     if (vis) view = view.highlight_range(Math.min(vis.anchor, vis.head), Math.max(vis.anchor, vis.head) + 1, alpha(t.accent, "55"));
     for (const hit of hits ?? []) view = view.highlight_range(hit.start, hit.end, alpha(t.ansi3, "66"));

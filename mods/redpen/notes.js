@@ -12,7 +12,7 @@ export function notesBody(v, t) {
   const overall = v.overall();
   return v_flex().id("notes-scroll").size_full().overflow_y_scrollbar().p(6).gap(4)
     .when(!notes.length, (e) => e.child(div().p(6).text_size(12).text_color(t.dim)
-      .child(v.doc ? "Select text in the document (or press c, a, d on a block) to add a note." : "")))
+      .child(v.doc ? "Select text in the document (or press c, a, d on a block, a table row or cell) to add a note." : "")))
     .children(notes.map((n, i) => {
       const look = kindLook(n.kind, t);
       const where = v.noteWhere(n);
@@ -56,22 +56,31 @@ const SCOPE_TITLES = { global: "Anywhere", list: "Lists", doc: "Document", visua
 
 /** The key card (`?`): every action and its keys, from the keymap in force. */
 export function keyCard(v, t) {
+  const map = v.map;
+  const note = v.herdrNote();
   const groups = SCOPES.slice().reverse().map((scope) => ({
     title: SCOPE_TITLES[scope],
-    rows: Object.entries(ACTIONS).filter(([, a]) => a.scope === scope).map(([name, a]) => ({ label: a.label, keys: v.map.keysOf[name] ?? [] })),
+    rows: Object.entries(ACTIONS).filter(([, a]) => a.scope === scope).map(([name, a]) => ({ label: a.label, keys: map.keysOf[name] ?? [] })),
   }));
   return div().id("keycard").absolute().inset_0().flex().items_center().justify_center().bg(alpha(t.background, "aa"))
     .on_mouse_down("left", (_e, cx) => { v.help = false; cx.notify(); })
-    .child(v_flex().id("keycard-panel").max_w(980).max_h(620).p(14).gap(14).rounded(10)
+    .child(v_flex().id("keycard-panel").mx(16).max_w(1100).max_h(620).p(14).gap(14).rounded(10)
       .bg(t.popover).border_1().border_color(t.border).shadow_lg()
       .child(h_flex().gap(10).items_center().pb(10).border_b_1().border_color(t.border)
         .child(logo(t, 110, { word: t.foreground }))
         .child(div().flex_1().text_size(12).text_color(t.muted).child("Keys"))
         .child(h_flex().gap(4).items_center().child(keyCap("esc", t)).child(div().text_size(11).text_color(t.dim).child("close"))))
-      .child(h_flex().id("keycard-keys").min_h(0).gap(18).items_start().overflow_y_scrollbar().children(groups.map((g) => v_flex().w(200).gap(3)
+      .child(h_flex().id("keycard-keys").min_h(0).min_w(0).flex_wrap().gap_x(18).gap_y(14).items_start().overflow_y_scrollbar().children(groups.map((g) => v_flex().w(200).gap(3)
         .child(div().pb(4).text_size(11.5).font_semibold().text_color(t.foreground).child(g.title))
         .children(g.rows.map((r) => h_flex().gap(6).items_center()
           .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(r.label))
-          .children(r.keys.slice(0, 2).map((k) => keyCap(showKey(k), t)))))))))
-    .child(div().absolute().bottom(16).text_size(11).text_color(t.dim).child(v.configNote()));
+          .children(r.keys.slice(0, 2).map((k) => {
+            // A key Herdr takes first never reaches Redpen: struck out.
+            const cap = keyCap(showKey(k), t);
+            return map.taken.has(k.split(" ")[0]) ? cap.line_through().opacity(0.5) : cap;
+          })))))))
+      // Where keys come from, and what keys.json changes.
+      .child(v_flex().flex_none().pt(10).gap(2).border_t_1().border_color(t.border).text_size(11).text_color(t.dim)
+        .child(div().whitespace_normal().child(v.configNote()))
+        .when(!!note, (e) => e.child(div().whitespace_normal().text_color(t.ansi3).child(note)))));
 }

@@ -129,7 +129,7 @@ buttons) and in its bottom row; let go and they hide again.
 | quick annotation | `ctrl-shift-.` open · `j`/`k` choose a reply · `enter` open it · `r` reload · then the document keys · `esc` back · `esc` close |
 | anywhere | `3` document · `4` notes · `t` choose the agent · `S` send · `A` send all again · `Y` copy · `O` overall note · `R` new round · `r` reload · `f` find a file · hold `?` keys · `q` back to your tab |
 | lists | `m` replies/files · `Tab` agents/replies (left pane) · `j`/`k` · `gg`/`G` · `ctrl-d`/`ctrl-u` · `enter` open · `h`/`l` close/open folder · `/` find a file · `.` hidden files |
-| document | `j`/`k` block or line · `{`/`}` heading or paragraph · `/` highlights matches as you type; Enter jumps to a match, `n`/`N` moves forward/back · `c` comment · `a` looks good · `d` delete · `F` file note · `o` rendered/source · `v` select · `V` select lines |
+| document | `j`/`k` block or line (in a table: the table, then each row) · `h`/`l` cells of a table row · `{`/`}` heading or paragraph · `/` highlights matches as you type; Enter jumps to a match, `n`/`N` moves forward/back · `c` comment · `a` looks good · `d` delete · `F` file note · `o` rendered/source · `v` select · `V` select lines |
 | selecting | `h j k l w b e 0 $` move · `c` `a` `d` mark · `y` copy · `esc` cancel |
 | notes `[4]` | `j`/`k` · `enter` go to · `e` edit · `x` remove |
 | comment editor | `enter` save to the review · `shift-enter` new line · `esc` cancel |
@@ -147,9 +147,26 @@ top = "g g"               # a sequence
 ```
 
 Action names are in [`mods/redpen/keymap.js`](mods/redpen/keymap.js); `?` shows the keys
-in force and any mistake in the file. Herdr's own key commands also reach Redpen:
-`"mod:redpen": { "ctrl-s": "redpen.send" }` in `keys.json`, or
-`herdr-app do redpen.key:j` from a shell.
+in force and any mistake in the file.
+
+Herdr's `keys.json` works too, and wins: while a Redpen pane has the keys, Herdr looks in
+`"mod:redpen"`, then `"layout:<name>"`, then `"global"` before Redpen sees the key. So:
+
+- **Chords** that should feel like the rest of Herdr go in `keys.json`:
+  `"mod:redpen": { "ctrl-s": "redpen.send" }` (any action name; it works where that action does).
+  They show in `?` next to Redpen's own.
+- **Single keys and sequences** (`j` in the list vs. the document, `g g`) stay in `config.toml`:
+  keys.json has no panes or sequences.
+- A Redpen key you bound for the whole app in `keys.json` never reaches Redpen. `?` strikes it out
+  and says which Herdr command takes it; bind the action to another key, or give the key back with
+  `"mod:redpen"`.
+
+`herdr-app do redpen.key:j` presses a key in Redpen from a shell.
+
+**Tables.** In a table the cursor stops on the whole table, then on each row (`j`/`k`) and each cell
+(`h`/`l`); `c`, `a` and `d` mark that row or cell, `V` selects the row. Notes in a table say where
+they are, e.g. `table row "alpha", column "Value"`, so the agent knows which cell you mean.
+Selecting with the mouse inside a cell works the same way.
 
 ### Looks
 

@@ -54,7 +54,11 @@ export function move(md, spans, pos, motion) {
     case "up": {
       const lines = lineBounds(md);
       const li = lines.findIndex(([s, e]) => pos >= s && pos <= e);
-      const target = motion === "down" ? li + 1 : motion === "up" ? li - 1 : li;
+      const shown = (k) => vis.some((p) => p >= lines[k][0] && p < lines[k][1]);
+      let target = motion === "down" ? li + 1 : motion === "up" ? li - 1 : li;
+      // Lines without visible text (a table's |---| row, a blank line) are stepped over.
+      const step = motion === "down" ? 1 : -1;
+      if (motion === "down" || motion === "up") while (target >= 0 && target < lines.length && !shown(target)) target += step;
       const [s, e] = lines[Math.max(0, Math.min(lines.length - 1, target))] ?? [0, md.length];
       const inLine = vis.filter((p) => p >= s && p < e);
       if (!inLine.length) return pos;

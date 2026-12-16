@@ -33,3 +33,12 @@ test("file feedback groups by file, file notes first, with lines", () => {
     "3. Comment (lines 10–12):\n> fn a()\nRename.",
   ].join("\n\n"));
 });
+
+test("a note in a table says its row and cell", () => {
+  const text = replyFeedback(null, [
+    { kind: "comment", quote: "one", place: 'table row "alpha", column "Value"', text: "Two?" },
+  ], "");
+  assert.match(text, /1\. Comment \(table row "alpha", column "Value"\):\n> one\nTwo\?/);
+  const files = filesFeedback([{ file: "a.md", notes: [{ kind: "strike", quote: "beta | two", line: 4, place: 'table row "beta"' }] }], "", null);
+  assert.match(files, /1\. Delete this \(line 4, table row "beta"\):/);
+});

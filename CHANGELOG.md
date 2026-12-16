@@ -1,9 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
+- Tables: the document cursor stops on a table, then on each row (`j`/`k`) and cell (`h`/`l`); `c` `a` `d`
+  mark that row or cell and `V` selects the row. Notes in a table say where they are
+  (`table row "alpha", column "Value"`), in the notes pane and in the feedback the agent gets, also for
+  mouse selections. Selecting with `v`/`V` and `j`/`k` no longer sticks at a table's `|---|` line.
+- Keys with Herdr: `keys.json` `"mod:redpen"` bindings (`"ctrl-s": "redpen.send"`) show in the key card
+  next to Redpen's own and run only where their action applies. Redpen keys that Herdr's `global` or
+  `layout:<name>` take first are struck out in the card, with the command that takes them; hints show
+  a key that still works. Mistakes in `mod:redpen` are reported. README and keymap.js say how the
+  two files layer.
+- Quick annotation no longer hangs on "Reading its replies…" when opened again (the replaced window
+  cancelled the new one's first read).
+- The key card wraps its columns to fit a narrow document pane, with its notes inside the card.
 - The Redpen logo replaces the pen icon and plain "Redpen" in the review header and the quick annotation
   window, and heads the key card (`?`), with `esc` to close.
+- README and website pictures show the new header; `tools/screenshots` is faster (plain shots while the
+  demo window is in front), can redo only the GIFs (`FROM=gifs`) and makes the website pictures too.
 
 ## 0.5.0
 

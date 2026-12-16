@@ -33,3 +33,7 @@ When changing it:
 - Screenshots: `assets/` (README) and `preview.png` (herdr.dev) are made by `tools/screenshots/`
   (1-setup, 2-capture, 3-compose, 4-stop; see its README). It runs a throwaway Herdr with its own
   core and home, so no personal spaces show. Rerun it when the UI changes visibly.
+
+## Backlog
+
+`.agents/BACKLOG.md` (local, gitignored) is the owner's checklist of open requests and bugs. When asked to "add to the list", append an unchecked item there; don't implement it unless asked.

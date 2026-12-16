@@ -16,11 +16,12 @@
 // The engine (`bin/redpen`) reads, keeps notes and sends.
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle, VirtualListScrollHandle, InputState, Input, TextareaState } from "gpui-base";
-import { agents, checking, closeOverlay, focused, nextCommand, notify, openOverlay, panes, props, run, settings, setShared, shared, spaces, theme, watchFolder } from "herdr";
+import { agents, checking, closeOverlay, focused, keys, nextCommand, notify, openOverlay, panes, props, run, settings, setShared, shared, spaces, theme, watchFolder } from "herdr";
 import { copyText, engine, errorText } from "./engine.js";
-import { ACTIONS, capOf, feed, keymap, keyOf } from "./keymap.js";
+import { ACTIONS, capOf, feed, keymap, keyOf, MOD_SECTION, takenText, withHerdr } from "./keymap.js";
 import { filesFeedback, KINDS, replyFeedback } from "./feedback.js";
-import { first, move, visibleText } from "./cursor.js";
+import { first, move, positions, visibleText } from "./cursor.js";
+import { tablePlace, tableRows, tableSpot } from "./table.js";
 import { documentBody, wholeBlock } from "./doc.js";
 import { composerView } from "./composer.js";
 import { blockAtLine, blockRange, codeComposerLine, markdownLines, previewComposerBlock } from "./markdown.js";
@@ -127,7 +128,8 @@ class Session {
     this.icons = "theme";
     this.codeBlocks = "color";
     this.syntaxColors = {};
-    this.map = keymap();
+    this.ownMap = keymap();
+    this.tcur = null; // the cursor inside a table block: { doc, block, row, cell }
     this.configProblems = [];
     this.configPath = "~/.config/redpen/config.toml";
     this.searching = false;
@@ -153,8 +155,8 @@ class Session {
         const s = c.settings ?? {};
         if (c.error) this.configProblems.push(c.error);
         if (Number.isInteger(s.replies) && s.replies > 0) this.settings.replies = Math.min(s.replies, 200);
-        this.map = keymap(s.keys ?? {});
-        this.configProblems.push(...this.map.problems);
+        this.ownMap = keymap(s.keys ?? {});
+        this.configProblems.push(...this.ownMap.problems);
         this.readLooks(s);
         if (this.configProblems.length) this.say(`config.toml: ${this.configProblems[0]}`, "warning", cx);
       } catch (e) {
@@ -596,9 +598,10 @@ class Session {
 
   noteWhere(n) {
     const what = KINDS[n.kind]?.label ?? "Note";
-    if (this.mode !== "files") return what;
+    const place = n.place ? ` · ${n.place}` : "";
+    if (this.mode !== "files") return what + place;
     const lines = n.line == null ? "" : n.end_line && n.end_line !== n.line ? ` · lines ${n.line}–${n.end_line}` : ` · line ${n.line}`;
-    return `${n.file}${n.kind === "file" ? "" : lines}${n.lost ? " · place not found" : ""}`;
+    return `${n.file}${n.kind === "file" ? "" : lines}${place}${n.lost ? " · place not found" : ""}`;
   }
 
   /** Fields every note of the open document carries. */
@@ -612,6 +615,7 @@ class Session {
     this.cursor = i;
     this.focus = 3;
     this.visual = null;
+    this.tcur = null;
     const b = this.doc.blocks[i];
     let start = s.range?.start ?? null;
     let end = s.range?.end ?? null;
@@ -622,10 +626,39 @@ class Session {
     this.openComposer({ id: newId(), kind: "comment", ...this.mdNote(b, i, start, end, s.text.trim()) }, cx);
   }
 
-  /** A note on part of a rendered block (or all of it, start null). */
+  /** A note on part of a rendered block (or all of it, start null); in a table it says its row and cell. */
   mdNote(b, i, start, end, quote) {
+    let place = null;
+    if (b.kind === "table" && start != null) {
+      const rows = tableRows(b.md);
+      place = tablePlace(b.md, b.spans, rows, tableSpot(rows, start, end));
+    }
     return { ...this.noteBase(), view: "md", block: i, start, end, quote,
-      src: start == null ? b.md : b.md.slice(start, end), ...markdownLines(b, start, end) };
+      src: start == null ? b.md : b.md.slice(start, end), ...markdownLines(b, start, end), ...(place ? { place } : {}) };
+  }
+
+  /** The table cursor if block `b` (the cursor's) is a table: { rows, row, cell }, row null for the whole table. */
+  tableAt(b) {
+    if (b?.kind !== "table" || this.doc?.view !== "md") return null;
+    const rows = tableRows(b.md);
+    if (!rows.length) return null;
+    const t = this.tcur;
+    const here = t && t.doc === this.docKey && t.block === this.cursor;
+    return { rows, row: here ? t.row : null, cell: here ? t.cell : null };
+  }
+
+  setTable(row, cell = null) {
+    this.tcur = row == null ? null : { doc: this.docKey, block: this.cursor, row, cell };
+  }
+
+  /** What the table cursor in block `i` covers, [start, end) in its source, or null. */
+  tableRange(i) {
+    if (i !== this.cursor || this.visual) return null;
+    const tb = this.tableAt(this.doc?.blocks?.[i]);
+    if (tb?.row == null) return null;
+    const row = tb.rows[tb.row];
+    const cell = tb.cell == null ? null : row.cells[tb.cell];
+    return cell && cell.end > cell.start ? cell : row;
   }
 
   openComposer(note, cx) {
@@ -992,13 +1025,48 @@ class Session {
       if (this.quick && this.quickStage === "pick") return this.quickPickKey(e, cx);
       return this.onKey(e, cx);
     }
-    if (ACTIONS[c]) return this.act(c, cx);
+    // keys.json's "redpen.<action>": only where that action applies, as its key would.
+    if (ACTIONS[c]) {
+      const scope = ACTIONS[c].scope;
+      if (scope !== "global" && !this.scopes().includes(scope)) return;
+      return this.act(c, cx);
+    }
   }
 
   cap(action) { return capOf(this.map, action); }
 
+  /**
+   * The keys in force: Redpen's table (defaults, config.toml) with Herdr's
+   * keys.json on top. Rebuilt when keys.json or the shown layout changes.
+   */
+  get map() {
+    // Read keys.json at most every 300 ms: hints and the key card ask for every key.
+    const now = Date.now();
+    if (this._map && this._mapOwn === this.ownMap && now - (this._mapAt ?? 0) < 300) return this._map;
+    this._mapAt = now;
+    let hk = [];
+    try { hk = keys() ?? []; } catch { /* no window (herdr-app check) */ }
+    const layout = shared("layout") ?? "";
+    const used = new Set([MOD_SECTION, "global", `layout:${layout}`]);
+    const sig = `${layout}\n${hk.filter((k) => used.has(k.section)).map((k) => `${k.section} ${k.keys} ${k.action}`).join("\n")}`;
+    if (this._mapOwn !== this.ownMap || this._mapSig !== sig) {
+      this._mapOwn = this.ownMap;
+      this._mapSig = sig;
+      this._map = withHerdr(this.ownMap, hk, layout);
+    }
+    return this._map;
+  }
+
   configNote() {
-    return this.configProblems.length ? `${this.configPath}: ${this.configProblems.join("; ")}` : `Change keys in ${this.configPath} under [keys].`;
+    return this.configProblems.length ? `${this.configPath}: ${this.configProblems.join("; ")}` : `Change keys in ${this.configPath} under [keys], or in Herdr's keys.json under "${MOD_SECTION}" (that one wins).`;
+  }
+
+  /** keys.json's part in the key card: its mistakes and the keys Herdr takes first. */
+  herdrNote() {
+    const map = this.map;
+    const mistakes = map.problems.slice(this.ownMap.problems.length);
+    const taken = map.taken.size ? `Struck out: Herdr takes ${takenText(map)} first.` : "";
+    return [...mistakes.map((m) => `${m}.`), taken].filter(Boolean).join(" ");
   }
 
   sections() { if (this.quick) return [3]; return this.mode === "messages" ? [1, 2, 3, 4] : [1, 3, 4]; }
@@ -1246,14 +1314,34 @@ class Session {
     const blocks = this.doc?.blocks ?? [];
     if (this.commonDocAction(action, cx) || !blocks.length) return;
     const go = (i) => {
+      this.tcur = null;
       this.cursor = Math.max(0, Math.min(blocks.length - 1, i));
       this.docScroll.scroll_to_item(this.docRowOfBlock(this.cursor));
     };
     const b = blocks[Math.min(this.cursor, blocks.length - 1)];
     const vis = this.visual;
+    // In a table, j/k go through its rows and h/l through a row's cells before leaving it.
+    const tb = this.tableAt(b);
+    const cellIn = (row, cell) => (cell == null ? null : Math.min(cell, tb.rows[row].cells.length - 1));
     switch (action) {
-      case "doc_down": return go(this.cursor + 1);
-      case "doc_up": return go(this.cursor - 1);
+      case "doc_down":
+        if (tb && tb.row == null) return this.setTable(0, null);
+        if (tb && tb.row < tb.rows.length - 1) return this.setTable(tb.row + 1, cellIn(tb.row + 1, tb.cell));
+        return go(this.cursor + 1);
+      case "doc_up":
+        if (tb && tb.row != null) return tb.row === 0 ? this.setTable(null) : this.setTable(tb.row - 1, cellIn(tb.row - 1, tb.cell));
+        go(this.cursor - 1);
+        // Into a table from below: its last row, so k walks back through it.
+        if (blocks[this.cursor] !== b) { const up = this.tableAt(blocks[this.cursor]); if (up) this.setTable(up.rows.length - 1, null); }
+        return;
+      case "cell_next": {
+        if (!tb) return;
+        const row = tb.row ?? 0;
+        return this.setTable(row, Math.min(tb.rows[row].cells.length - 1, (tb.cell ?? -1) + 1));
+      }
+      case "cell_prev":
+        if (!tb || tb.row == null) return;
+        return this.setTable(tb.row, tb.cell ? tb.cell - 1 : null);
       case "doc_top": return go(0);
       case "doc_bottom": return go(blocks.length - 1);
       case "doc_page_down": return go(this.cursor + 8);
@@ -1265,12 +1353,18 @@ class Session {
       case "strike": return this.addQuick("strike", this.matchOrBlock(b), cx);
       case "visual": {
         if (b.kind === "image" || !b.spans.length) return;
-        const at = this.match?.block === this.cursor ? this.match.start : first(b.spans);
+        const here = this.tableRange(this.cursor);
+        const shown = here && positions(b.spans).filter((p) => p >= here.start && p < here.end);
+        const at = this.match?.block === this.cursor ? this.match.start : shown?.length ? shown[0] : first(b.spans);
         this.visual = { block: this.cursor, anchor: at, head: at };
         return;
       }
       case "visual_line": {
         if (b.kind === "image" || !b.spans.length) return;
+        // On a table row (or cell): that row; else the whole block.
+        const row = tb?.row != null ? tb.rows[tb.row] : null;
+        const shown = row && positions(b.spans).filter((p) => p >= row.start && p < row.end);
+        if (shown?.length) { this.visual = { block: this.cursor, anchor: shown[0], head: shown[shown.length - 1] }; return; }
         const end = b.spans[b.spans.length - 1][1] - 1;
         this.visual = { block: this.cursor, anchor: first(b.spans), head: end };
         return;
@@ -1302,6 +1396,15 @@ class Session {
       const m = this.match;
       this.match = null;
       return this.mdNote(b, i, m.start, m.end, b.md.slice(m.start, m.end));
+    }
+    // The table row or cell the cursor is on.
+    const tb = this.tableAt(b);
+    if (tb?.row != null) {
+      const row = tb.rows[tb.row];
+      const words = (c) => (c.end > c.start ? visibleText(b.md, b.spans, c.start, c.end - 1).trim() : "");
+      const cell = tb.cell == null ? null : row.cells[tb.cell];
+      if (cell && cell.end > cell.start) return this.mdNote(b, i, cell.start, cell.end, words(cell));
+      return this.mdNote(b, i, row.start, row.end, row.cells.map(words).join(" | "));
     }
     const whole = wholeBlock(b);
     return this.mdNote(b, i, null, null, whole.quote);
@@ -1573,7 +1676,7 @@ class Session {
     const chips = part === "doc"
       ? (this.visual
         ? (this.visual.lines ? ["sel_down", "sel_comment", "sel_approve", "sel_strike", "sel_copy", "sel_cancel"] : ["sel_word", "sel_line_end", "sel_comment", "sel_approve", "sel_strike", "sel_copy", "sel_cancel"])
-        : [["doc_up", "doc_down"], "comment", "approve", "strike", "visual", "search", ...(files ? ["file_note", "find_file"] : [])])
+        : [["doc_up", "doc_down"], ...(this.tableAt(this.doc?.blocks?.[this.cursor]) ? ["cell_next"] : []), "comment", "approve", "strike", "visual", "search", ...(files ? ["file_note", "find_file"] : [])])
       : part === "notes" ? [["note_up", "note_down"], "note_open", "note_edit", "note_delete", "overall_note", ...(files ? ["new_round"] : [])]
       : files ? [["up", "down"], "expand", "collapse", "find_file", "hidden", "switch_mode"]
       : [["up", "down"], "open", "toggle_list", "switch_mode"];
@@ -1589,7 +1692,7 @@ class Session {
   }
 
   labelOf(action) {
-    const labels = { doc_down: "next", note_down: "next note", sel_word: "word", sel_line_end: "line end", sel_down: "extend", expand: "open", find_file: "find file",
+    const labels = { doc_down: "next", cell_next: "cells", note_down: "next note", sel_word: "word", sel_line_end: "line end", sel_down: "extend", expand: "open", find_file: "find file",
       toggle_list: this.focus === 1 ? "replies" : "agents" };
     return labels[action] ?? ACTIONS[action]?.label ?? action;
   }
@@ -1656,8 +1759,10 @@ export default class RedpenPane extends View {
         if (tab) { try { await ensurePanes(this.space, tab, cx); } catch (e) { this.s.say(errorText(e), "error", cx); } }
       });
     }
-    // Quick mode starts at once: it has no launcher request to wait for.
-    if (this.quick) cx.spawn(async (cx) => this.s.inbox(cx));
+    // Quick mode has no launcher request to wait for, but waits a moment: opening it
+    // again replaces the window with the same key, and the old copy closing would
+    // cancel this copy's first engine call (it then never settles: "Reading its replies…").
+    if (this.quick) cx.spawn(async (cx) => { await cx.sleep(250); this.s.inbox(cx); });
     else this.s.kick();
   }
 

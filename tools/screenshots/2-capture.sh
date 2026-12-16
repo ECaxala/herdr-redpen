@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 2-capture.sh: drive the demo window and take every raw shot into $DEMO/raw.
-# Needs 1-setup.sh first. Takes about five minutes; the window flickers (maximize/restore
+# Needs 1-setup.sh first. Takes about two minutes; the window may flicker (maximize/restore
 # forces fresh frames). The last part sends real feedback to Claude Code.
+# The GIF part types and clicks in the window: leave the desktop alone. FROM=gifs runs only that part.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 . "$SHOTS/capture-gifs.sh"
@@ -12,6 +13,8 @@ LUMEN=$(space_id lumen)
 . "$DEMO/agents.env"                          # CLAUDE, PI, WORKTREE_PI from 1-setup.sh
 top() { k k k k k k k k k k k k; }            # cursor to the first block
 
+# FROM=gifs skips the stills (they need no desktop) and records only the two GIFs.
+if [ "${FROM:-}" != gifs ]; then
 say "replies"
 app space.select --id "$LUMEN"
 app mod.open --name redpen-messages; sleep 3
@@ -59,6 +62,8 @@ app pane.go --direction left; sleep 0.5
 k g g l j l; sleep 1.5                        # docs > plan.md
 shot plan
 k o; shot source; k o
+
+fi
 
 say "mouse flow (gif frames)"
 input activate; sleep 0.6

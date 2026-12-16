@@ -54,6 +54,12 @@ set again when they drift.
       Notes tint their passage: comment `ansi1`, looks good `ansi2` (alpha `38`), delete
       `dim` (alpha `40`); a whole-block delete fades the block to 0.55. Saved notes sit
       under their block as cards (kind icon, text, `×`), tinted with the kind's colour.
+      Tables: `j` onto a table stops on the whole table, then on each row (the `|---|` line skipped),
+      then leaves; `k` from below lands on the last row. `h`/`l` move between a row's cells, `j`/`k`
+      keep the column. The row or cell is painted `accent` alpha `40`; `c` `a` `d` act on it, `V` selects
+      the row. A note inside a table gets `place` (`table row "alpha", column "Value"`, `table header,
+      column "Name"`, `table row "beta"`): the row named by its first cell with text, the column by its
+      header. It shows in [4] and in the feedback's heading (`1. Comment (line 4, table row …):`).
     - Code (and Markdown source): a virtual list of 20 px lines in the terminal font:
       right-aligned line numbers (`dim`, the cursor line's `foreground`), the line in token
       colours mapped to the theme (keyword `ansi5`, string `ansi2`, comment `dim`, function
@@ -125,6 +131,14 @@ set again when they drift.
 - Keys come from defaults with `~/.config/redpen/config.toml` `[keys]` on top (`$XDG_CONFIG_HOME/redpen/`
   wins when set; native Windows: `%APPDATA%\redpen\config.toml`); sequences
   (`g g`) wait for their next key; problems show in the footer and the key card.
+- Herdr's `keys.json` layers on top, first wins: `"mod:redpen"` (`"ctrl-s": "redpen.send"`, any action
+  name; it runs only where that action applies, as its key would), then `"layout:<shown>"` and
+  `"global"`. Herdr takes those keys before the mod sees them. Redpen reads `keys()` (re-read at most
+  every 300 ms) and the shown layout (`shared("layout")`): `mod:redpen` keys join their action in the
+  key card and hints, its unknown actions are reported, and Redpen keys Herdr takes first are struck out
+  in the card (hints show the action's next key that still works) with "Struck out: Herdr takes ctrl-u
+  (app.help) first." under the keys. config.toml stays for per-pane keys and sequences, which keys.json
+  can't express.
 
 ## Built from
 
@@ -135,7 +149,8 @@ set again when they drift.
   followed.
 - `main.js` state and keys; `messages.js` [1]/[2] of replies; `files.js` tree, finder,
   review load/save, re-anchoring; `doc.js` Markdown blocks and note cards; `code.js` the
-  code list; `composer.js` inline editor; `notes.js` [4], picker, key card; `keymap.js` actions, defaults, sequences;
+  code list; `composer.js` inline editor; `notes.js` [4], picker, key card; `keymap.js` actions, defaults, sequences, keys.json layer (`withHerdr`);
+  `table.js` a table block's rows, cells and the place of a range;
   `cursor.js` keyboard selection over a block's visible text; `feedback.js` the message;
   `engine.js` runs the engine; `host.js` finds it (through `wslpath` when Herdr uses WSL, `redpen.exe`
   on native Windows), hands long texts over in a file and copies through Herdr's clipboard; `ui.js` sections, buttons, icons; `colors.js` syntax palette,

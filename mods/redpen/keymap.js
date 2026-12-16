@@ -1,6 +1,17 @@
 // Redpen's keys: every action, what it's called and which keys run it, in one
 // place, so key handling, the footer and the `?` card can't drift apart.
-// Bindings can be changed in ~/.config/redpen/config.toml:
+// Bindings can be changed in two places, which layer like this (first wins):
+//
+//   1. keys.json "mod:redpen" (Herdr's own file): while a Redpen pane has the
+//      keys, Herdr runs these before Redpen sees the key. Values are
+//      "redpen.<action>" (an action below), so it's for chords:
+//        "mod:redpen": { "ctrl-s": "redpen.send" }
+//   2. keys.json "layout:<name>" and "global": Herdr takes these keys first
+//      too, so a Redpen key bound there never reaches Redpen (the `?` card
+//      strikes it out). Rebind the action, or give the key back in "mod:redpen".
+//   3. Redpen's own table: the defaults below, with ~/.config/redpen/config.toml on top.
+//      Keys per pane (the same key does different things in the list and the
+//      document) and sequences, which keys.json can't say:
 //
 //   [keys]
 //   send = "S"                 # one key
@@ -45,6 +56,9 @@ export const ACTIONS = {
   // The document.
   doc_down: { scope: "doc", label: "next block", keys: ["j", "down"] },
   doc_up: { scope: "doc", label: "previous block", keys: ["k", "up"] },
+  // In a table: the cursor goes from the whole table to a row (j/k) and a cell (h/l).
+  cell_prev: { scope: "doc", label: "previous cell", keys: ["h", "left"] },
+  cell_next: { scope: "doc", label: "next cell", keys: ["l", "right"] },
   doc_top: { scope: "doc", label: "top", keys: ["g g", "home"] },
   doc_bottom: { scope: "doc", label: "bottom", keys: ["G", "end"] },
   doc_page_down: { scope: "doc", label: "page down", keys: ["ctrl-d", "pagedown"] },
@@ -137,5 +151,47 @@ export function feed(map, scopes, pending, key) {
   return pending ? feed(map, scopes, "", key) : {};
 }
 
-/** The first key of an action, for chips and hints. */
-export const capOf = (map, action) => map.keysOf[action]?.[0] ?? "";
+/** The first key of an action, for chips and hints: one that reaches Redpen if there is one. */
+export const capOf = (map, action) => {
+  const keys = map.keysOf[action] ?? [];
+  return keys.find((k) => !map.taken?.has(k.split(" ")[0])) ?? keys[0] ?? "";
+};
+
+export const MOD_SECTION = "mod:redpen";
+
+/**
+ * Herdr's keys.json on top of Redpen's table (`keys()` from herdr, the shown
+ * layout's name): `mod:redpen` bindings join the actions they run, and
+ * Redpen's keys that Herdr takes first go in `taken` (key → Herdr's action).
+ * Returns a new map; `own` is left as it was.
+ */
+export function withHerdr(own, herdrKeys, layout) {
+  const sections = [MOD_SECTION, `layout:${layout}`, "global"];
+  const bound = new Map(); // key → action, the most specific section first
+  for (const section of sections) {
+    for (const k of herdrKeys ?? []) if (k.section === section && !bound.has(k.keys)) bound.set(k.keys, k.action);
+  }
+  const herdr = {};
+  const problems = [...own.problems];
+  for (const k of herdrKeys ?? []) {
+    if (k.section !== MOD_SECTION || !k.action.startsWith("redpen.")) continue;
+    const action = k.action.slice(7);
+    if (action.startsWith("key:") || action === "focus") continue;
+    if (!ACTIONS[action]) { problems.push(`keys.json: "${k.keys}" runs redpen.${action}, which isn't an action`); continue; }
+    (herdr[action] ??= []).push(k.keys);
+  }
+  const taken = new Map();
+  const keysOf = {};
+  for (const [action, keys] of Object.entries(own.keysOf)) {
+    for (const key of keys) {
+      const first = key.split(" ")[0];
+      const by = bound.get(first);
+      if (by && by !== `redpen.${action}`) taken.set(first, by);
+    }
+    keysOf[action] = [...(herdr[action] ?? []), ...keys.filter((k) => !(herdr[action] ?? []).includes(k))];
+  }
+  return { ...own, keysOf, herdr, taken, problems };
+}
+
+/** Keys Herdr takes from Redpen, for the `?` card: "ctrl-d (tab.next)". */
+export const takenText = (map) => [...(map.taken ?? new Map())].map(([k, by]) => `${k} (${by})`).join(", ");

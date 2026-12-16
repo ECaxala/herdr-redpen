@@ -10,7 +10,12 @@ export const KINDS = {
 
 const quoted = (text) => text.replace(/\s+$/, "").split("\n").map((l) => `> ${l}`).join("\n");
 
-const lines = (n) => (n.line == null ? "" : n.end_line != null && n.end_line !== n.line ? ` (lines ${n.line}–${n.end_line})` : ` (line ${n.line})`);
+/** " (line 4, table row "alpha", column "Value")": the lines and, in a table, the row and cell. */
+const lines = (n) => {
+  const at = n.line == null ? null : n.end_line != null && n.end_line !== n.line ? `lines ${n.line}–${n.end_line}` : `line ${n.line}`;
+  const where = [at, n.place].filter(Boolean).join(", ");
+  return where ? ` (${where})` : "";
+};
 
 /** One note as Markdown: "N. Kind (line L):", the quote, the text. */
 function noteText(n, i) {

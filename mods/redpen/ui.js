@@ -110,6 +110,9 @@ export function logo(t, width = 240, { word = t.muted, mark = t.ansi1 } = {}) {
     .child(svg("mods/redpen/logo/mark.svg").absolute().top(0).left(0).w(w).h(h).text_color(mark));
 }
 
+/** Redpen's name in a 40 px banner: the logo, small, its word in the text colour. */
+export const brand = (t) => logo(t, 92, { word: t.foreground });
+
 /** What the document pane shows with nothing open: the logo and a quiet hint. */
 export function emptyDoc(t, hint) {
   return v_flex().id("doc-empty").size_full().items_center().justify_center().gap(14).p(24)

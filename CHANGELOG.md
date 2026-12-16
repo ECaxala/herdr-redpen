@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The Redpen logo replaces the pen icon and plain "Redpen" in the review header and the quick annotation
+  window, and heads the key card (`?`), with `esc` to close.
+
 ## 0.5.0
 
 - Windows with WSL: Redpen runs when Herdr's terminals are in a WSL distro. The mod reaches the Linux engine

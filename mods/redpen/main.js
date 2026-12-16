@@ -29,7 +29,7 @@ import { searchIndex } from "./search.js";
 import { agentName, agentsBody, loadReplies, repliesBody, spaceAgents } from "./messages.js";
 import { fileIcon, finder, loadDir, openFile, openFolder, reveal, rows as treeRows, saveReview as saveFilesReview, startFolder, treeBody } from "./files.js";
 import { keyCard, notesBody, picker } from "./notes.js";
-import { block, button, emptyDoc, icon, keyCap, showKey } from "./ui.js";
+import { block, brand, button, emptyDoc, icon, keyCap, showKey } from "./ui.js";
 import { lineColumns, markHit } from "./marks.js";
 import { CODE_BLOCK_STYLES, ICON_STYLES, parseColors } from "./colors.js";
 import { ensurePanes, MODES, paneName, ORIGINS, paneOf, PANES, PARTS, redpenTab, REQUEST } from "./launch.js";
@@ -1382,8 +1382,7 @@ class Session {
     const chip = (k, label) => h_flex().gap(4).items_center().child(keyCap(k, t)).child(div().text_size(11).text_color(t.dim).child(label));
     return root
       .child(h_flex().h(40).px(10).gap(6).items_center().flex_none().border_b_1().border_color(t.border).bg(t.chrome)
-        .child(div().text_color(t.ansi1).child(icon("pen-line", 15)))
-        .child(div().text_size(13.5).font_semibold().child("Redpen"))
+        .child(brand(t))
         .child(div().text_size(12).text_color(t.muted).child(agentName(a))))
       .child(block("q2", t, { title: "Replies", active: true, body: repliesBody(this, t, {
         active: true, cursor: this.quickCursor, scroll: view.quickScroll, onPick: (i, cx) => this.quickOpen(i, cx) }) }))
@@ -1512,8 +1511,7 @@ class Session {
     const count = this.outgoing(false).notes.length + (overallPending ? 1 : 0);
     const sendLabel = this.confirm ? "Send anyway" : count ? `Send ${count}${this.mode === "files" ? " new" : ""}` : "Send";
     return h_flex().h(40).px(10).gap(10).items_center().flex_none().border_b_1().border_color(t.border).bg(t.chrome)
-      .child(h_flex().gap(6).items_center().text_color(t.ansi1).child(icon("pen-line", 15))
-        .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("Redpen")))
+      .child(brand(t))
       .when(this.mode === "files" && !!this.doc?.icon, (e) => e.child(h_flex().gap(6).items_center().min_w(0)
         .child(fileIcon(this, this.doc.icon, t)).child(div().truncate().text_size(12).text_color(t.muted).child(this.doc.path))))
       .child(div().flex_1())

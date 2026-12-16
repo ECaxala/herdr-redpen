@@ -4,7 +4,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { ACTIONS, SCOPES } from "./keymap.js";
 import { KINDS } from "./feedback.js";
-import { alpha, icon, kindLook, keyCap, showKey, statusDot } from "./ui.js";
+import { alpha, icon, kindLook, keyCap, logo, showKey, statusDot } from "./ui.js";
 import { agentName } from "./messages.js";
 
 export function notesBody(v, t) {
@@ -62,12 +62,16 @@ export function keyCard(v, t) {
   }));
   return div().id("keycard").absolute().inset_0().flex().items_center().justify_center().bg(alpha(t.background, "aa"))
     .on_mouse_down("left", (_e, cx) => { v.help = false; cx.notify(); })
-    .child(h_flex().id("keycard-panel").max_w(980).max_h(620).p(14).gap(18).items_start().rounded(10).overflow_y_scrollbar()
+    .child(v_flex().id("keycard-panel").max_w(980).max_h(620).p(14).gap(14).rounded(10)
       .bg(t.popover).border_1().border_color(t.border).shadow_lg()
-      .children(groups.map((g) => v_flex().w(200).gap(3)
+      .child(h_flex().gap(10).items_center().pb(10).border_b_1().border_color(t.border)
+        .child(logo(t, 110, { word: t.foreground }))
+        .child(div().flex_1().text_size(12).text_color(t.muted).child("Keys"))
+        .child(h_flex().gap(4).items_center().child(keyCap("esc", t)).child(div().text_size(11).text_color(t.dim).child("close"))))
+      .child(h_flex().id("keycard-keys").min_h(0).gap(18).items_start().overflow_y_scrollbar().children(groups.map((g) => v_flex().w(200).gap(3)
         .child(div().pb(4).text_size(11.5).font_semibold().text_color(t.foreground).child(g.title))
         .children(g.rows.map((r) => h_flex().gap(6).items_center()
           .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(r.label))
-          .children(r.keys.slice(0, 2).map((k) => keyCap(showKey(k), t))))))))
+          .children(r.keys.slice(0, 2).map((k) => keyCap(showKey(k), t)))))))))
     .child(div().absolute().bottom(16).text_size(11).text_color(t.dim).child(v.configNote()));
 }
